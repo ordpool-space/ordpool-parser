@@ -87,10 +87,10 @@ Why: humans cannot read hex, and a reader cannot reconstruct an opcode sequence 
 
 Why: they rot on the next commit and invite invented numbers when unverifiable.
 
-## RULE: `parse()` returns null on error, silently
+## RULE: `parse()` returns null on malformed input, and reports internal errors to `onError`
 
-- Every `parse()` returns `null` rather than throwing: most Bitcoin data is not a valid artifact, and a parser must never crash its caller on malformed input. `null` means "not what you are looking for".
-- Known trade-off: bugs in the parser itself are swallowed the same way. Log while developing, stay silent in production.
+- Every `parse()` returns `null` (or an empty array) instead of throwing on malformed input: most Bitcoin data is not a valid artifact, and a parser must never crash its caller. `null` means "not what you are looking for".
+- Internal errors are passed to the optional `onError` callback (`OnParseError`, `src/types/parser-options.ts`). A consumer passes one so a parser bug surfaces instead of disappearing (`src/on-error-callback.spec.ts`).
 
 ## RULE: An artifact the reference implementation rejects is not counted
 
@@ -187,7 +187,8 @@ DigitalArtifactAnalyserService.analyseTransaction(tx, flags): Promise<bigint>
 
 `analyseTransaction(tx, flags) -> Promise<bigint>` takes the consumer's flag bigint, ORs in the artifact bits and returns the merged value. Both `backend/src/api/common.ts::Common.getTransactionFlags` and `frontend/src/app/shared/transaction.utils.ts::getTransactionFlags` rely on the RETURN VALUE, never a side-channel.
 
-`analyseTransactions()` and `analyseTransaction()` assign `tx._ordpoolFlags`. No consumer reads it: the backend ORs `getOtsFlag(txid)` (`backend/src/api/ordpool-ots-flag.ts`) into the returned bigint.
+`analyseTransactions()` and `analyseTransaction()` assign `tx._ordpoolFlags`. The assignment stays; no consumer reads the field: the backend ORs `getOtsFlag(txid)` (`backend/src/api/ordpool-ots-flag.ts`) into the returned bigint, and `frontend/src/app/shared/transaction.utils.spec.ts` ("does not read or rely on tx._ordpoolFlags side-channel") guards the frontend.
+Ref: ordpool `bb32ed88b`, `491f055c3`.
 
 ## Lazy evaluation, and where it must not apply
 

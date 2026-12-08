@@ -274,10 +274,9 @@ export class DigitalArtifactAnalyserService {
       let inscriptionBucketFeeAdded = false;
 
       // Accumulate per-tx ordpool flags across all artifacts.
-      // After the loop, we store them on tx._ordpoolFlags so that upstream's
-      // getTransactionFlags() (sync) can pick them up without being made async.
-      // This avoids cascading async/await changes through 15+ upstream files.
-      // See backend/.claude/CLAUDE.md "HARD RULE: Ordpool Flags Must Be Applied Everywhere".
+      // After the loop, they are stored on tx._ordpoolFlags. No consumer reads
+      // that field: ordpool's backend and frontend take the flags from the
+      // return value of analyseTransaction().
       let txOrdpoolFlags: bigint = 0n;
 
       let artifactIndex = -1;
@@ -942,8 +941,8 @@ export class DigitalArtifactAnalyserService {
       }
     }
 
-    // Side effect: store ordpool-only flags on the tx object.
-    // Same pattern as analyseTransactions() -- enables sync getTransactionFlags() in upstream code.
+    // Side effect: store ordpool-only flags on the tx object, as analyseTransactions() does.
+    // No consumer reads tx._ordpoolFlags; callers use the returned bigint.
     (tx as TransactionSimple & OrdpoolFlagged)._ordpoolFlags = Number(txOrdpoolFlags);
 
     flags |= txOrdpoolFlags;

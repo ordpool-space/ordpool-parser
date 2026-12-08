@@ -1,9 +1,9 @@
 /**
  * Binary flags for transaction classification (ordpool's own flags only).
  *
- * Stored as bigint here, but downcast to JS Number when set on
- * tx._ordpoolFlags so upstream mempool's sync getTransactionFlags() can
- * OR them into tx.flags. The per-flag round-trip Number↔BigInt is exact
+ * Stored as bigint here, and downcast to JS Number when the analyser sets
+ * tx._ordpoolFlags (no consumer reads that field; callers use the bigint
+ * that analyseTransaction() returns). The per-flag round-trip Number↔BigInt is exact
  * for every flag because each is a single power of 2 (verified by
  * ordpool/backend/src/mempool.interfaces.test.ts).
  *
