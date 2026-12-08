@@ -41,7 +41,7 @@ changes.
 | `designPose`       | `Standing` \| `Sleeping` \| `Pouncing` \| `Stalking`         | decoded (25% each)         |
 | `designExpression` | `Smile` \| `Grumpy` \| `Pouting` \| `Shy`                    | decoded (25% each)         |
 | `designPattern`    | `Solid` \| `Striped` \| `Eyepatch` \| `Half/Half`            | decoded (25% each)         |
-| `designFacing`     | `Left` \| `Right`                                            | locked with `gender`       |
+| `designFacing`     | `Left` \| `Right`                                            | same bit as `gender`       |
 | `laserEyes`        | `Orange` \| `Red` \| `Green` \| `Blue` \| `None`             | `catHash[5]` (20% each)    |
 | `background`       | `Block9` \| `Cyberpunk` \| `Whitepaper` \| `Orange`          | `catHash[6]` (25% each)    |
 | `backgroundColors` | string[] — derived from background type                      | `catHash[6]`               |
@@ -49,7 +49,9 @@ changes.
 | `glasses`          | `Black` \| `Cool` \| `3D` \| `Nouns` \| `None`               | `catHash[8]` (conditional) |
 | `glassesColors`    | string[] — derived from glasses type                         | `catHash[8]`               |
 
-These are the only inputs to the rarity score. Color palettes
+These are the inputs to the rarity score, plus one OpenRarity adds on
+its own: `meta_trait:trait_count` (see "What's included in scoring").
+Color palettes
 (`catColors`, `backgroundColors`, `glassesColors`) themselves aren't
 scored individually — they're derivative of other values. Instead, we
 score the **dominant color bucket** (see "Color buckets" below), which
@@ -143,7 +145,7 @@ the price discovery for sub1, sub1k and sub10k are different markets.
 Per cat, in its category:
 
 ```
-rarityBits(cat) = Σ over the cat's traits of  -log₂(p_i)
+rarityBits(cat) = Σ over the cat's traits, trait_count included, of  -log₂(p_i)
 
 where p_i = (tokens_in_this_category_with_the_same_value_for_trait_i)
             / (total_tokens_in_this_category)
@@ -163,7 +165,7 @@ some trait even when their raw bit total isn't the highest.
 
 ### Tiebreaker: lower catNumber wins
 
-The 11-dimension scored trait surface is finite. With enough cats in
+The 12-dimension scored trait surface (11 traits plus `trait_count`) is finite. With enough cats in
 a category, two different cats can roll the same combination of
 scored values (different `feeRate` or `catHash` bytes, same enum
 values for every searchable trait). cat21 breaks those ties with a
@@ -184,12 +186,20 @@ cat21-specific tiebreaker tests.
 
 ### What's included in scoring
 
-The 11 scoring dimensions handed to OpenRarity:
+The 11 traits handed to OpenRarity:
 
 ```
-genesis · gender · pose · expression · pattern · facing ·
-eyes · background · crown · glasses · color
+genesis, gender, pose, expression, pattern, facing,
+eyes, background, crown, glasses, color
 ```
+
+OpenRarity adds a 12th dimension itself, `meta_trait:trait_count`: the
+number of the cat's trait values that are neither empty nor `none`
+(case-insensitive), so `None` for crown, glasses or eyes does not count
+and `genesis: false` does (`withTraitCount` in `src/rarity/open-rarity.ts`,
+`TRAIT_COUNT_ATTRIBUTE_NAME` in OpenRarity's `collection.py`). Its
+surprisal is part of `rarityBits`; a recomputation that leaves it out
+gets lower bits than the published ones.
 
 `color` here is the **dominant color bucket**, not the raw hex
 palette. The bucket has 11 possible values: 7 hue bands
@@ -209,13 +219,14 @@ color is this cat" question collapses to one of those 11 buckets.
 
 - `catNumber` itself isn't a trait. Lower numbers are scarcer by mint
   order, and that's already captured by the category model — `sub1k`
-  holders rank against 1 000 cats; `sub1M` holders against 500 000.
+  holders rank against 999 cats; `sub1M` holders against 500 000.
 - Fee rate isn't a trait either. It already feeds the body color
   derivation (and the fire/saturated overrides), so scoring it
   separately would double-count.
 - `designIndex` is the compressed form of pose+expression+pattern+
-  facing; scoring it on top of the four decoded traits would also
-  double-count, so we skip it.
+  facing; it is not scored itself. Its gender/facing bit is, twice:
+  `gender` and `facing` are the same predicate (`designIndex < 64`),
+  and both are scoring dimensions, so that one bit counts double.
 - `catColors`, `backgroundColors`, `glassesColors` (the raw hex
   arrays) are derivative outputs of the other traits; the bucketed
   `color` is what survives the cut.
@@ -236,7 +247,9 @@ OpenRarity wins for CAT-21 because:
 
 - **It handles "None" values gracefully.** `Crown=None` (~90% of
   cats) contributes `-log₂(0.9) ≈ 0.15` bits — basically nothing.
-  `Crown=Gold` (~1%) contributes ~6.6 bits. The math fits both rare
+  `Crown=Gold` (byte 7 in 120..145 and a background other than
+  Orange: 26/256 × 192/256, about 7.6% of cats) contributes about 3.7
+  bits; in the closed `sub1k` band 67 of 999 cats wear Gold, 3.9 bits. The math fits both rare
   and common values without per-trait tuning.
 - **The rare `genesis` trait automatically dominates.** ~8 bits from
   that one boolean. The math itself recognises it.
@@ -263,8 +276,33 @@ category structure itself: cat #0 is the only inhabitant of its
 collection, by the same smallest-first math that puts cat 500 in
 `sub1k` and cat 5000 in `sub10k`.
 
-The `rarityBits` field reports cat #0's natural trait-math score
-(~29.6 bits) — computed against a comparison set of size 1.
+The `rarityBits` field of cat #0 is 0: in a comparison set of size 1
+every value has probability 1, so every term is `-log₂(1) = 0`.
+
+## The parser and cat21-ord: what a consumer must know
+
+The parser is frozen, so where it and cat21-ord (the indexer that numbers
+cats) differ, the difference is documented here and handled by the
+consumer.
+
+- **Coinbase.** `Cat21ParserService` reports any transaction with
+  `nLockTime = 21` as a mint, a coinbase included. cat21-ord never makes
+  a coinbase a cat: it processes the coinbase with no input entries and
+  skips its null prevout before the envelope loop
+  (`inscription_updater.rs:107-110`). A consumer that counts or shows cats
+  skips coinbase transactions. No mainnet coinbase with `nLockTime = 21`
+  is known.
+- **A zero-value first output.** cat21-ord puts the cat on the first sat
+  of the first output with a non-zero value
+  (`inscription_updater.rs:300-322`), while `minted_by` and the
+  parser's mint record read `vout[0]`. If `vout[0]` holds 0 sats (an
+  OP_RETURN, say), the cat sits on a later output.
+- **Cursed cats.** cat21-ord numbers a cat that lands on a sat already
+  carrying one as cursed, with a negative number
+  (`inscription_updater.rs:446-454`). `deriveCategory` puts any number
+  below 1 in `sub1`, so a negative number would land in the Genesis Cat's
+  band; a consumer filters negatives first. Mainnet has no cursed cats
+  (`cursed_cats: 0` on our cat21-ord instance's `/status`).
 
 ## Trust — the math is mathing
 
