@@ -21,12 +21,11 @@ export class LabitbuParserService {
   /**
    * Parses a transaction and returns a ParsedLabitbu if a Labitbu image is found.
    *
-   * Detection is gated by block height to the historical Labitbu mint window
-   * (see `isLabitbuRange`). The minting is complete; only blocks inside the
-   * window can carry a Labitbu image. Passing a height outside the window, or
-   * omitting the height (which means the tx isn't confirmed yet — mempool txs
-   * can't be inside an already-mined window by definition), short-circuits
-   * to null without scanning witnesses.
+   * Detection is gated by block height like the reference indexer: from
+   * `LABITBU_FIRST_HEIGHT` (908070) on, with no upper bound (see
+   * `isLabitbuRange`). A height below it short-circuits to null without
+   * scanning witnesses. Omitting the height means the tx is unconfirmed, which
+   * is above every activation height, so detection runs.
    */
   static parse(transaction: {
     txid: string,
@@ -89,7 +88,7 @@ export class LabitbuParserService {
 
   /**
    * Quick check: returns true if a Labitbu image is found in any witness.
-   * Same height-gate as `parse()` — out-of-range or missing height returns false.
+   * Same height gate as `parse()`: a height below 908070 returns false.
    */
   static hasLabitbu(transaction: {
     vin: { witness?: string[] }[]

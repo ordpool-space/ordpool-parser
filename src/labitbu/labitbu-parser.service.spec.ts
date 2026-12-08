@@ -5,7 +5,6 @@ import {
   hasLabitbu,
   extractLabitbuImage,
   LABITBU_FIRST_HEIGHT,
-  LABITBU_LAST_HEIGHT,
 } from './labitbu-parser.service.helper';
 
 // Real mainnet Labitbu transaction — WebP image stored in Taproot control block
@@ -89,43 +88,37 @@ describe('LabitbuParserService', () => {
     });
   });
 
-  describe('height-range gate', () => {
+  describe('height gate (reference indexer: from 908070, no upper bound)', () => {
 
-    it('parse: returns null for an in-range tx when no block height is provided', () => {
-      // Same labitbu tx, but pretending we're in mempool-time analysis with no
-      // confirmed block yet. The historical Labitbu window is fully mined, so a
-      // tx without a height can't possibly be inside it — skip detection.
+    it('parse: detects the labitbu tx when no block height is provided (unconfirmed is above every activation height)', () => {
       const txn = readTransaction(LABITBU_TXID);
-      expect(LabitbuParserService.parse(txn)).toBeNull();
+      expect(LabitbuParserService.parse(txn)?.transactionId).toBe(LABITBU_TXID);
     });
 
-    it('parse: returns null for the same labitbu tx data with an out-of-range height', () => {
-      // The witness data IS labitbu (would normally fire), but the supposed
-      // block height is past the historical mint window. Gate skips detection.
+    it('parse: detects the same labitbu tx data at any height above 908070 (no upper bound)', () => {
       const txn = readTransaction(LABITBU_TXID);
-      const futureHeight = LABITBU_LAST_HEIGHT + 1;
-      expect(LabitbuParserService.parse(txn, undefined, futureHeight)).toBeNull();
+      expect(LabitbuParserService.parse(txn, undefined, 908_197)?.transactionId).toBe(LABITBU_TXID);
+      expect(LabitbuParserService.parse(txn, undefined, 979_334)?.transactionId).toBe(LABITBU_TXID);
     });
 
-    it('parse: returns null for an in-range labitbu tx but a height before the window', () => {
+    it('parse: returns null for the labitbu tx data at a height before 908070', () => {
       const txn = readTransaction(LABITBU_TXID);
-      const pastHeight = LABITBU_FIRST_HEIGHT - 1;
-      expect(LabitbuParserService.parse(txn, undefined, pastHeight)).toBeNull();
+      expect(LABITBU_FIRST_HEIGHT).toBe(908_070);
+      expect(LabitbuParserService.parse(txn, undefined, 908_069)).toBeNull();
     });
 
-    it('parse: succeeds for the exact first and last block of the window', () => {
+    it('parse: succeeds at the first height 908070', () => {
       const txn = readTransaction(LABITBU_TXID);
-      expect(LabitbuParserService.parse(txn, undefined, LABITBU_FIRST_HEIGHT)).not.toBeNull();
-      expect(LabitbuParserService.parse(txn, undefined, LABITBU_LAST_HEIGHT)).not.toBeNull();
+      expect(LabitbuParserService.parse(txn, undefined, 908_070)?.transactionId).toBe(LABITBU_TXID);
     });
 
-    it('hasLabitbu: same height-gate semantics — undefined and out-of-range both return false', () => {
+    it('hasLabitbu: same gate as parse: undefined and >= 908070 true, below false', () => {
       const txn = readTransaction(LABITBU_TXID);
-      expect(LabitbuParserService.hasLabitbu(txn)).toBe(false);
-      expect(LabitbuParserService.hasLabitbu(txn, LABITBU_LAST_HEIGHT + 1)).toBe(false);
-      expect(LabitbuParserService.hasLabitbu(txn, LABITBU_FIRST_HEIGHT - 1)).toBe(false);
-      expect(LabitbuParserService.hasLabitbu(txn, LABITBU_FIRST_HEIGHT)).toBe(true);
-      expect(LabitbuParserService.hasLabitbu(txn, LABITBU_LAST_HEIGHT)).toBe(true);
+      expect(LabitbuParserService.hasLabitbu(txn)).toBe(true);
+      expect(LabitbuParserService.hasLabitbu(txn, 908_197)).toBe(true);
+      expect(LabitbuParserService.hasLabitbu(txn, 908_069)).toBe(false);
+      expect(LabitbuParserService.hasLabitbu(txn, 908_070)).toBe(true);
+      expect(LabitbuParserService.hasLabitbu(txn, 908_072)).toBe(true);
     });
   });
 

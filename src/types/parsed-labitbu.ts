@@ -9,7 +9,8 @@ import { DigitalArtifact } from "./digital-artifact";
  * provably unspendable — the UTXO can only be spent via the script path, which
  * reveals the control block containing the embedded image.
  *
- * 10,000 Labitbu NFTs were minted across blocks 908,072–908,196.
+ * The reference indexer looks for Labitbu control blocks from mainnet height
+ * 908,070 on, with no upper bound (labitbu/pathologies `src/chain.rs:70-76`).
  * Traits (body type, accessories) are derived from image analysis, not stored on-chain.
  *
  * This approach inspired the CAT-21 fake inscription technique.

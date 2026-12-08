@@ -1,26 +1,23 @@
 import { hexToBytes } from '../lib/conversions';
 
-// Labitbu was a one-time event: 10,000 WebP images minted in a finite block
-// window. The experiment is done; no new Labitbu images will ever appear on
-// chain. The parser uses these constants to skip Labitbu detection entirely
-// outside the minting window, saving CPU on every block we parse going
-// forward. Block 908,072 contains the first known Labitbu mint; 908,196
-// contains the last.
-export const LABITBU_FIRST_HEIGHT = 908_072;
-export const LABITBU_LAST_HEIGHT  = 908_196;
+/**
+ * First mainnet height at which the reference indexer looks for Labitbu
+ * control blocks: `first_pathology_height` is 908070 on mainnet
+ * (labitbu/pathologies `src/chain.rs:70-76`). The indexer has no upper bound
+ * (`inscription_updater.rs:84-87`), so neither do we.
+ */
+export const LABITBU_FIRST_HEIGHT = 908_070;
 
 /**
- * Returns true if `blockHeight` is inside the historical Labitbu mint window
- * (`LABITBU_FIRST_HEIGHT..LABITBU_LAST_HEIGHT`, inclusive). `undefined` / `null`
- * resolve to `false`: the parser uses that case to short-circuit unconfirmed
- * mempool txs, and the frontend chip uses a separate explicit null check to
- * decide whether to show the filter on the mempool / cluster views.
+ * Returns true if Labitbu detection applies at `blockHeight`: at or above
+ * `LABITBU_FIRST_HEIGHT`. `undefined` / `null` mean an unconfirmed tx, which
+ * will confirm above every activation height, so they resolve to `true`.
  */
 export function isLabitbuRange(blockHeight: number | undefined | null): boolean {
   if (blockHeight === undefined || blockHeight === null) {
-    return false;
+    return true;
   }
-  return blockHeight >= LABITBU_FIRST_HEIGHT && blockHeight <= LABITBU_LAST_HEIGHT;
+  return blockHeight >= LABITBU_FIRST_HEIGHT;
 }
 
 // Labitbu NUMS key (Nothing-Up-My-Sleeve) — SHA-256 of "Labitbu".
