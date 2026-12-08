@@ -1,13 +1,13 @@
 # CLAUDE.md
 
-`ordpool-parser`: zero-dependency TypeScript that parses Bitcoin digital artifacts (inscriptions, runes, BRC-20, SRC-20, CAT-21, atomicals, Labitbu, Counterparty, Stamps) out of Esplora-format transactions. Dual output: ESM `dist/`, CommonJS `dist-commonjs/`. Family-wide rules live in the workspace `CLAUDE.md`; this file is parser-specific.
+`ordpool-parser`: zero-dependency TypeScript that parses Bitcoin digital artifacts (inscriptions, runes, BRC-20, SRC-20, CAT-21, atomicals, Alkanes, Labitbu, Counterparty, Stamps, OpenTimestamps) out of Esplora-format transactions. Dual output: ESM `dist/`, CommonJS `dist-commonjs/`. Family-wide rules live in the workspace `CLAUDE.md`; this file is parser-specific.
 
-Version 2.x is the v2 rewrite. Consumers are ordpool.space and cat21.space only, so no CHANGELOG.
+Consumers are our own repos only (ordpool, cat21-indexer, ordpool-sdk, ord-proxy), so no CHANGELOG.
 
 ## ABSOLUTE RULE: Never change CAT-21 output
 
 - The protocol is LIVE. Cats are minted and owned; every appearance and trait is derived from `SHA256(txId + blockId)` and is immutable forever.
-- Do NOT change `src/cat21/mooncat-parser.ts`, `src/cat21/mooncat-parser.traits.ts`, `src/cat21/mooncat-parser.designs.ts`, `src/cat21/mooncat-parser.colors.ts`, or any constant, magic number or byte offset in them. A bug fix that "improves" output is still forbidden.
+- Do NOT change `src/cat21/mooncat-parser.ts`, `src/cat21/mooncat-parser.traits.ts`, `src/cat21/mooncat-parser.designs.ts`, `src/cat21/mooncat-parser.colors.ts`, `src/cat21/mooncat-parser.backgrounds.ts`, `src/cat21/mooncat-parser.helper.ts`, or any constant, magic number or byte offset in them. A bug fix that "improves" output is still forbidden.
 - If you find a bug in CAT-21, the bug IS the specification. Document it, do not fix it.
 - Safe changes only: NEW traits that do not affect existing output, refactors proven byte-identical by snapshot, perf work that changes no bytes, docs and comments.
 - Before touching any CAT-21 file, run the full suite and verify ALL existing cat images match their snapshots byte-for-byte.
@@ -113,9 +113,9 @@ Ref: `d247fc8`.
 ## RULE: Absence needs a census, presence does not
 
 - One hit proves a shape exists on chain. Only a gapless scan proves it does not, so never report "none found" from a strided or sampled scan.
-- A stride aliases against clustered populations. Four scans here reported a clean range and were wrong, the worst by nearly 14,000 blocks.
+- A stride aliases against clustered populations and reports a clean range that is not clean.
 - Run the instrument against a block known to hold the shape before trusting any zero. A scanner that silently does nothing reports the same zero as a clean range.
-- A scan that claims to replicate the parser carries no guard the parser lacks. A bounds check added for safety hid an entire era of payloads.
+- A scan that claims to replicate the parser carries no guard the parser lacks; an extra bounds check hides whole classes of payloads.
 - Report the covered range with every count. A number without its range invites being read as chain-wide.
 
 Why: a sampled zero and a measured zero read identically in a report, and a decision made on the wrong one cannot be recovered from the number.
@@ -136,18 +136,9 @@ npm run create-link         # build + npm link for local development
 
 ## Releasing
 
-Two consumer paths:
+Every consumer (`ordpool/frontend`, `ordpool/backend`, `cat21-indexer/backend`, `ordpool-sdk`, `ord-proxy`) pins `"ordpool-parser": "github:ordpool-space/ordpool-parser#<full-sha>"`. The `prepare` script builds on install, so no publish is needed: commit, push `main`, bump the SHA in each consumer's `package.json`, install, commit `package.json` and the lockfile together.
 
-**a) git SHA ref (backends).** `ordpool/backend` and `cat21-indexer/backend` pin `"ordpool-parser": "github:ordpool-space/ordpool-parser#<sha>"`. The `prepare` script builds on install, so no publish is needed: commit, push `main`, bump the SHA in the consumer's `package.json`, `npm install`, commit BOTH files.
-
-**b) npm publish (`ordpool/frontend`, pinned `^2.0.x`).** Every publish needs a matching tag and GitHub release:
-
-```bash
-# bump version in package.json, commit "v2.0.x: <summary>", push main
-git tag v2.0.x && git push origin v2.0.x
-gh release create v2.0.x --title "v2.0.x" --notes "..."
-npm publish --otp=<code>
-```
+npm publish is not in use; the registry's `ordpool-parser` lags `package.json`'s version.
 
 ## Architecture
 
@@ -156,16 +147,21 @@ Helpers live in `*.helper.ts`, never inline in the service; services stay thin a
 ```
 src/
 ├── index.ts                        # public API exports
+├── alkanes/                        # Alkanes protostones in the runestone
 ├── atomical/                       # `atom` envelope, CBOR payload, operation types
-├── cat21/                          # FROZEN: mooncat-parser{,.traits,.designs,.colors}.ts
+├── bitmap/                         # Bitmap (`<height>.bitmap`) block renderer, Mondrian layout
+├── cat21/                          # FROZEN: mooncat-parser{,.traits,.designs,.colors,.backgrounds,.helper}.ts
 ├── counterparty/                   # CBOR metadata from ord and OP_RETURN envelopes
 ├── inscription/                    # envelopes from witness data; .properties.helper.ts = tag 17
 ├── labitbu/                        # WebP in Taproot control blocks, NUMS key detection
+├── ots/                            # OpenTimestamps calendar commits
+├── rarity/                         # OpenRarity scoring
 ├── rune/src/                       # forked JS rune lib, trimmed; nesting is original, do not "fix"
 ├── src20/                          # RC4 decryption of stamp data from multisig outputs
 ├── stamp/                          # Stamps / SRC-721 / SRC-101
 ├── types/                          # digital-artifact.ts, parsed-*.ts
 ├── lib/                            # reader.ts, conversions.ts, cbor.ts, brotli-decode.ts
+├── digital-artifacts-parser.service.ts    # DigitalArtifactsParserService.parse
 └── digital-artifact-analyser.service.ts   # parses every artifact type at once
 ```
 
@@ -191,7 +187,7 @@ DigitalArtifactAnalyserService.analyseTransaction(tx, flags): Promise<bigint>
 
 `analyseTransaction(tx, flags) -> Promise<bigint>` takes the consumer's flag bigint, ORs in the artifact bits and returns the merged value. Both `backend/src/api/common.ts::Common.getTransactionFlags` and `frontend/src/app/shared/transaction.utils.ts::getTransactionFlags` rely on the RETURN VALUE, never a side-channel.
 
-`analyseTransactions()` and `analyseTransaction()` still assign `tx._ordpoolFlags`. Flag classification no longer reads it, but **removing the assignment silently breaks OTS flagging**: `backend/src/api/ordpool-ots-flag.ts` mutates that field to inject the indexer-derived `ordpool_ots` bit before the final analyser call.
+`analyseTransactions()` and `analyseTransaction()` assign `tx._ordpoolFlags`. No consumer reads it: the backend ORs `getOtsFlag(txid)` (`backend/src/api/ordpool-ots-flag.ts`) into the returned bigint.
 
 ## Lazy evaluation, and where it must not apply
 
@@ -212,10 +208,9 @@ Laziness stops at validity. See "An artifact the reference implementation reject
 
 ## Parser notes
 
-- **CAT-21** (frozen): trait probabilities read bytes of the SHA-256 (byte[4] 0-50 = orange laser eyes, ~20%); genesis byte is `byte[0] === 79`; SVG is a 22x22 grid of `<rect>`. Adapted from the original MoonCat algorithm.
+- **CAT-21** (frozen): trait probabilities read bytes of the SHA-256 (byte[5] 0-50 = orange laser eyes, ~20%); genesis byte is `byte[0] === 79`; SVG is a 22x22 grid of `<rect>`. Adapted from the original MoonCat algorithm.
 - **Inscriptions**: single, batch (pointer), parent-child, delegate, CBOR metadata. Brotli inline, gzip via native APIs.
-- **Runes**: custom u128 (JS has no 128-bit int). Write operations and external deps removed so it runs in a browser.
+- **Runes**: custom u128 (JS has no 128-bit int); read-only and dependency-free, so it runs in a browser.
 - **SRC-20**: RC4 decryption from multisig outputs; deploy and mint.
-- **Atomicals**: `atom` marker, multi-chunk CBOR payload. Two mainnet file formats: `{$ct, $b}` wrapper (old) and raw binary (new). See `atomical-parser.service.helper.ts` for operation types.
+- **Atomicals**: `atom` marker, multi-chunk CBOR payload. Two mainnet file formats: the `{$ct, $b}` wrapper and raw binary. See `atomical-parser.service.helper.ts` for operation types.
 - **Labitbu**: 10,000 WebP images in Taproot control blocks, blocks 908072-908196. Detect `witness[2] == 4129` bytes containing the NUMS key (SHA-256 of "Labitbu"); take 4096 bytes of WebP after the RIFF header. No envelope: the data rides in the control block's 128 x 32 sibling hashes. Tracked by ordinal theory on the first sat. Refs: https://github.com/labitbu/pathologies, https://github.com/stutxo/labitbu-maker
-- Some stress tests are marked `xit()` as SLOW and are not needed for regular development.

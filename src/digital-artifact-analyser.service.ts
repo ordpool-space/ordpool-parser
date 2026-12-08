@@ -541,8 +541,8 @@ export class DigitalArtifactAnalyserService {
       }
 
       // Store pre-computed ordpool flags on the transaction object.
-      // This is the key to avoiding async/await cascading in the upstream mempool codebase:
-      // upstream's getTransactionFlags() stays sync and reads tx._ordpoolFlags via a 3-line HACK.
+      // No consumer reads tx._ordpoolFlags: ordpool's backend and frontend take the
+      // flags from the return value of analyseTransaction().
       (tx as TransactionSimplePlus & OrdpoolFlagged)._ordpoolFlags = Number(txOrdpoolFlags);
     }
 
