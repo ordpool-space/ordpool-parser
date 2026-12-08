@@ -115,7 +115,18 @@ export interface ParsedInscription extends DigitalArtifact {
   getContentEncoding: () => string | undefined;
 
   /**
-   * Get Delegate inscription(s), from tag 11
+   * The delegate as ord resolves it: the FIRST delegate field (tag 11) decoded
+   * as an inscription id, or undefined when there is no delegate field or the
+   * first one is malformed. A later delegate field is never read, matching ord
+   * (tag.rs:77-90, inscription.rs:267-269).
+   * see delegate docs: https://docs.ordinals.com/inscriptions/delegate.html
+   */
+  getDelegate: () => string | undefined;
+
+  /**
+   * Every delegate field (tag 11) that decodes to an inscription id, in field
+   * order. ord itself uses only the first field; see getDelegate().
+   * see delegate docs: https://docs.ordinals.com/inscriptions/delegate.html
    * see delegate docs: https://docs.ordinals.com/inscriptions/delegate.html
    */
   getDelegates: () => string[];
@@ -139,6 +150,17 @@ export interface ParsedInscription extends DigitalArtifact {
    * see https://docs.ordinals.com/inscriptions/properties.html
    */
   getProperties: () => Promise<InscriptionProperties | undefined>;
+
+  /**
+   * Whether the envelope has a body. ord's body is `Option<Vec<u8>>`: `None`
+   * when the envelope has no field/body separator (an empty push in a tag
+   * position), `Some(bytes)` otherwise, and `Some(empty)` when the separator is
+   * followed by no data (envelope.rs, `ParsedEnvelope::from`). `contentSize` is
+   * 0 in both of the latter two cases, so this flag tells them apart: ord's
+   * JSON `content_length` is null and `/content` answers 404 exactly when
+   * `hasBody` is false.
+   */
+  hasBody: boolean;
 
   /**
    * The size in bytes of the envelope including the entire script

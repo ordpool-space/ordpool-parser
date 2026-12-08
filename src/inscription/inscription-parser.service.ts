@@ -140,9 +140,12 @@ export class InscriptionParserService {
    *
    * @param raw - The raw data to read.
    * @param pointer - The current pointer where the reading starts.
-   * @returns An array of fields and the updated pointer position.
+   * @returns The fields, the updated pointer position, and whether the
+   *   field/body separator was read. ord's body is `Some` exactly when an empty
+   *   push sits in a tag position (envelope.rs, `ParsedEnvelope::from`), and
+   *   `None` when the envelope ends without one.
    */
-  private static extractFields(raw: Uint8Array, pointer: number): [{ tag: number; tagBytes: Uint8Array; value: Uint8Array }[], number] {
+  private static extractFields(raw: Uint8Array, pointer: number): [{ tag: number; tagBytes: Uint8Array; value: Uint8Array }[], number, boolean] {
 
     const fields: { tag: number; tagBytes: Uint8Array; value: Uint8Array }[] = [];
     let newPointer = pointer;
@@ -164,7 +167,7 @@ export class InscriptionParserService {
       // opcode, so OP_0 and OP_PUSHDATA1/2/4 with length 0 all separate.
       // The separator is consumed here, so the body starts at newPointer.
       if (slice.length === 0) {
-        break;
+        return [fields, newPointer, true];
       }
 
       // ord keys its field map by the raw tag BYTES, so only a single byte key
@@ -186,7 +189,7 @@ export class InscriptionParserService {
       fields.push({ tag, tagBytes, value });
     }
 
-    return [fields, newPointer];
+    return [fields, newPointer, false];
   }
 
   /**
@@ -203,13 +206,14 @@ export class InscriptionParserService {
       let fields: { tag: number; tagBytes: Uint8Array; value: Uint8Array }[];
       let newPointer: number;
       let slice: Uint8Array;
+      let hasBody: boolean;
 
       // Store the starting pointer (this is where the fields start)
       const initialPointer = mark.contentStart;
 
       // extractFields consumes the field/body separator, so we are now at the
       // beginning of the body (or at the OP_ENDIF if there is no body)
-      [fields, newPointer] = InscriptionParserService.extractFields(raw, initialPointer);
+      [fields, newPointer, hasBody] = InscriptionParserService.extractFields(raw, initialPointer);
 
       // Collect body data until OP_ENDIF
       const data: Uint8Array[] = [];
@@ -239,9 +243,14 @@ export class InscriptionParserService {
       let contentEncoding: string | undefined = undefined;
 
       if (contentEncodingRaw) {
-        // invalid UTF-8 means no content encoding for ord, which then serves
-        // the body as is instead of trying to decompress it
-        contentEncoding = bytesToStrictUnicodeString(contentEncodingRaw);
+        // ord reads the encoding as
+        // `HeaderValue::from_str(str::from_utf8(..).unwrap_or_default()).ok()`
+        // (inscription.rs:263-265): invalid UTF-8 becomes the EMPTY string, and
+        // "" is a valid header value, so ord HAS an encoding, `Some("")`. Its
+        // `/content` then answers 406 for any request that lists encodings
+        // (r.rs:310-331). We return "" for that case so a consumer can do the
+        // same; getDecodedContent treats "" as no compression.
+        contentEncoding = bytesToStrictUnicodeString(contentEncodingRaw) ?? '';
       }
 
       let cachedProperties: ReturnType<typeof parseProperties> | undefined;
@@ -355,6 +364,18 @@ export class InscriptionParserService {
           return contentEncoding;
         },
 
+        getDelegate: (): string | undefined => {
+          // ord reads ONLY the first delegate field (`Tag::Delegate.take` takes
+          // the first value, tag.rs:77-90) and `delegate()` decodes it with
+          // `InscriptionId::from_value(..)` (inscription.rs:267-269). A malformed
+          // first value means no delegate; a later field is never consulted.
+          const delegateRaw = getKnownFieldValue(fields, knownFields.delegate);
+          if (!delegateRaw) {
+            return undefined;
+          }
+          return extractInscriptionId(delegateRaw) ?? undefined;
+        },
+
         getDelegates: (): string[] => {
           const delegatesRaw = getKnownFieldValues(fields, knownFields.delegate);
           return delegatesRaw
@@ -372,6 +393,8 @@ export class InscriptionParserService {
           }
           return cachedProperties;
         },
+
+        hasBody,
 
         envelopeSize, // The size of the envelope including the entire script
         contentSize: combinedData.length // The size of the content (the body of the inscription)

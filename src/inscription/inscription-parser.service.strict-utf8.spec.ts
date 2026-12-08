@@ -8,9 +8,13 @@ import { InscriptionParserService } from './inscription-parser.service';
  * decoder is lenient and turns those bytes into replacement characters, which
  * invents a field ord does not have.
  *
- * For content encoding it is not cosmetic: a garbage encoding makes
- * getDecodedContent return its "unknown content encoding" sentinel instead of
- * the actual bytes, while ord, having no encoding, serves the content as is.
+ * Content encoding is the exception: ord reads it with
+ * `HeaderValue::from_str(str::from_utf8(..).unwrap_or_default()).ok()`
+ * (inscription.rs:263-265), so invalid UTF-8 becomes the empty string and ord
+ * HAS an encoding, `Some("")`. Its `/content` answers 406 for any request that
+ * lists encodings (r.rs:310-331). We report "" as well, and getContent treats
+ * "" as uncompressed instead of returning the "unknown content encoding"
+ * sentinel.
  *
  * The transactions below are mainnet inscriptions, and the chain scan found
  * 188 of this shape: 186 with an invalid metaprotocol, one content encoding,
@@ -31,14 +35,14 @@ describe('Inscription parser: fields that are not valid UTF-8', () => {
     expect(await inscription.getContent()).toBe('{"lbl":"Ducat\'s First Vault"}');
   });
 
-  it('should serve the content as is when the content encoding is not valid UTF-8', async () => {
+  it('should report the empty content encoding ord derives from invalid UTF-8, and decode the body as uncompressed', async () => {
 
     const txn = readTransaction('f24ca1cdf0f30f78208dd7ae2a2e52383c203c74983f7437733632c20f1ad864');
 
     const inscription = InscriptionParserService.parse(txn)[0];
 
-    // ord: inscription 116998543, no content encoding, 13 bytes of text
-    expect(inscription.getContentEncoding()).toBeUndefined();
+    // ord: inscription 116998543, content encoding Some(""), 13 bytes of text
+    expect(inscription.getContentEncoding()).toBe('');
     expect(inscription.contentType).toBe('text/plain');
     expect(inscription.contentSize).toBe(13);
     expect(await inscription.getContent()).toBe('932406.bitmap');
