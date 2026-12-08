@@ -12,6 +12,16 @@ Consumers are our own repos only (ordpool, cat21-indexer, ordpool-sdk, ord-proxy
 - Safe changes only: NEW traits that do not affect existing output, refactors proven byte-identical by snapshot, perf work that changes no bytes, docs and comments.
 - Before touching any CAT-21 file, run the full suite and verify ALL existing cat images match their snapshots byte-for-byte.
 
+## RULE: Mappings of foreign sources of truth are binding
+
+- These mappings are binding. Code follows them. Deviations and changes only with the maintainer's explicit yes. Read the mapping before any change in its area.
+- [`docs/parser-protocols-mapping.md`](../docs/parser-protocols-mapping.md): Stamps, SRC-20/101/721, Counterparty, Atomicals, Alkanes, Labitbu, BRC-20, OpenTimestamps, Bitmap.
+- [`docs/runes-mapping.md`](../docs/runes-mapping.md): runestone decode against ord.
+- [`docs/ord-envelope-mapping.md`](../docs/ord-envelope-mapping.md): inscription envelope decode against ord.
+- [`docs/cat21-mapping.md`](../docs/cat21-mapping.md): CAT-21 against cat21-ord; the lore lives in `CAT21-RARITY-SCORE.md`.
+- The parser decodes what the transaction says and never rules on validity that depends on index state (cap, earlier mints, height windows tied to history); that is the indexer's call.
+- Each doc row lives in the code table under `src/mapping/` and has a contract test running the real parser; `src/mapping/mapping-doc-sync.spec.ts` fails CI when doc and table differ.
+
 ## ABSOLUTE RULE: Never delete protocol support without the maintainer's consent
 
 - Never remove code, types, enum values, flags or routing because you could not find a test transaction. Say so instead; we find one together.
