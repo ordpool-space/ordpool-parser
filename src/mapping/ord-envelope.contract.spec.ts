@@ -1,0 +1,154 @@
+import { readTransaction } from '../../testdata/test.helper';
+import { InscriptionParserService } from '../inscription/inscription-parser.service';
+import { getPreviewKind, InscriptionPreviewService, PreviewKind } from '../inscription/inscription-preview.service';
+import { parseProperties } from '../inscription/inscription-parser.service.properties.helper';
+import { hexToBytes } from '../lib/conversions';
+
+/**
+ * Contract tests for docs/ord-envelope-mapping.md. Each test runs the real
+ * parser; the title starts with the row id.
+ *
+ * Source: ord as built by cat21-ord f11b60730ce32461ac40ece116a29b84b618a10f
+ * (0.27.0-27); `git diff 11e4cf05 upstream/master -- src/inscriptions src/properties.rs`
+ * is empty, so the rows hold for ord master 75db9a12 too.
+ */
+
+function parseOne(txid: string, index: number) {
+  const inscription = InscriptionParserService.parse(readTransaction(txid))?.find(i => i.inscriptionId === `${txid}i${index}`);
+  if (!inscription) {
+    throw new Error(`inscription ${txid}i${index} not parsed`);
+  }
+  return inscription;
+}
+
+describe('ord-envelope mapping contracts', () => {
+
+  it('FLD-02: body None (no separator) and Some(empty) are told apart by hasBody', () => {
+    // ord content_length null / 0, checked on our ord instance 2026-12-09
+    expect(parseOne('60d10f6b7b6f76ed74b4862c81391d2111a732c93e625439ae19243bb392492a', 0).hasBody).toBe(false);
+    expect(parseOne('1b37f19c0a50b7e90fba7b317a30b56ef8d3494684d7530eb6efec567ebdb32f', 0).hasBody).toBe(true);
+    expect(parseOne('1b37f19c0a50b7e90fba7b317a30b56ef8d3494684d7530eb6efec567ebdb32f', 0).contentSize).toBe(0);
+  });
+
+  it('FLD-08: getDelegate reads the first delegate field only', () => {
+    expect(parseOne('6b6f65ba4bc2cbb8cec1e1ca5e1d426e442a05729cdbac6009cca185f7d95bab', 0).getDelegate())
+      .toBe('4c83f2e1d12d6f71e9f69159aff48f7946ce04c5ffcc3a3feee4080bac343722i0');
+    expect(parseOne('1b37f19c0a50b7e90fba7b317a30b56ef8d3494684d7530eb6efec567ebdb32f', 0).getDelegate()).toBe(undefined);
+  });
+
+  it('FLD-10: an invalid-UTF-8 content encoding is the empty string, as ord unwrap_or_default gives Some("")', async () => {
+    const inscription = parseOne('f24ca1cdf0f30f78208dd7ae2a2e52383c203c74983f7437733632c20f1ad864', 0);
+    expect(inscription.getContentEncoding()).toBe('');
+    expect(await inscription.getContent()).toBe('932406.bitmap');
+  });
+
+  describe('FLD-25: preview kind follows ord Media::TABLE by exact content type', () => {
+
+    // ord media.rs:71-112 (cat21-ord f11b6073), Media column only. Code(..) and
+    // Text fold into our `text`, Image(..) into `image`.
+    const ORD_MEDIA_TABLE: [string, PreviewKind][] = [
+      ['application/cbor', 'unknown'],
+      ['application/json', 'text'],
+      ['application/octet-stream', 'unknown'],
+      ['application/pdf', 'pdf'],
+      ['application/pgp-signature', 'text'],
+      ['application/protobuf', 'unknown'],
+      ['application/x-bittorrent', 'unknown'],
+      ['application/x-javascript', 'text'],
+      ['application/yaml', 'text'],
+      ['audio/flac', 'audio'],
+      ['audio/mpeg', 'audio'],
+      ['audio/ogg', 'audio'],
+      ['audio/ogg;codecs=opus', 'audio'],
+      ['audio/wav', 'audio'],
+      ['font/otf', 'font'],
+      ['font/ttf', 'font'],
+      ['font/woff', 'font'],
+      ['font/woff2', 'font'],
+      ['image/apng', 'image'],
+      ['image/avif', 'image'],
+      ['image/gif', 'image'],
+      ['image/jpeg', 'image'],
+      ['image/jxl', 'image'],
+      ['image/png', 'image'],
+      ['image/svg+xml', 'iframe'],
+      ['image/webp', 'image'],
+      ['model/gltf+json', 'model'],
+      ['model/gltf-binary', 'model'],
+      ['model/stl', 'unknown'],
+      ['text/css', 'text'],
+      ['text/html', 'iframe'],
+      ['text/html;charset=utf-8', 'iframe'],
+      ['text/javascript', 'text'],
+      ['text/markdown', 'markdown'],
+      ['text/markdown;charset=utf-8', 'markdown'],
+      ['text/plain', 'text'],
+      ['text/plain;charset=utf-8', 'text'],
+      ['text/x-python', 'text'],
+      ['video/mp4', 'video'],
+      ['video/webm', 'video'],
+    ];
+
+    it.each(ORD_MEDIA_TABLE)('%s -> %s', (contentType, kind) => {
+      expect(getPreviewKind(contentType, true)).toBe(kind);
+    });
+
+    it('unlisted, prototype-named and missing content types are unknown; application/javascript is our one extra', () => {
+      expect(getPreviewKind('image/heic', true)).toBe('unknown');
+      expect(getPreviewKind('constructor', true)).toBe('unknown');
+      expect(getPreviewKind('__proto__', true)).toBe('unknown');
+      expect(getPreviewKind(undefined, true)).toBe('unknown');
+      expect(getPreviewKind('application/javascript', true)).toBe('text');
+    });
+
+    it('a body-less inscription is unknown whatever its content type (inscription.rs:235-238)', async () => {
+      const inscription = parseOne('60d10f6b7b6f76ed74b4862c81391d2111a732c93e625439ae19243bb392492a', 0);
+      expect(inscription.contentType).toBe('model/gltf-binary');
+      expect(getPreviewKind(inscription.contentType, inscription.hasBody)).toBe('unknown');
+      const preview = await InscriptionPreviewService.getPreview(inscription);
+      expect(preview.renderDirectly).toBe(false);
+      expect(preview.previewContent).toBe((await InscriptionPreviewService.getPreview(undefined)).previewContent);
+    });
+  });
+
+  // The properties rows below are recorded deviations with no known mainnet
+  // case. They pin today's behaviour at the properties helper, which takes
+  // field bytes, not a transaction.
+  describe('recorded properties deviations (D-01)', () => {
+
+    const props = (hex: string, encoding?: string) => parseProperties([
+      { tag: 0x11, value: hexToBytes(hex) },
+      ...(encoding === undefined ? [] : [{ tag: 0x13, value: hexToBytes(encoding) }]),
+    ]);
+
+    it('CMP-04: an empty property_encoding decodes the properties (ord: encoding != "br", no properties)', async () => {
+      // a1 01 a1 00 61 61 = {1: {0: "a"}}: attributes with title "a"
+      expect(await props('a101a1006161', '')).toEqual({ gallery: [], title: 'a' });
+    });
+
+    it('PRP-03: a map key beyond i64 is skipped (ord i64() errors, no properties)', async () => {
+      // a2 1b ffffffffffffffff 00 01 a1 00 61 61 = {u64::MAX: 0, 1: {0: "a"}}
+      expect(await props('a21bffffffffffffffff0001a1006161')).toEqual({ gallery: [], title: 'a' });
+    });
+
+    it('PRP-06: a null item index drops the properties (ord Option<u32> reads null as None)', async () => {
+      // a1 00 81 a1 02 f6 = {0: [{2: null}]}
+      expect(await props('a10081a102f6')).toBe(undefined);
+    });
+
+    it('PRP-08: an indefinite-length traits map is accepted (ord requires definite)', async () => {
+      // a1 01 a1 01 bf 61 6b 61 76 ff = {1: {1: {_ "k": "v"}}}
+      expect(await props('a101a101bf616b6176ff')).toEqual({ gallery: [], traits: [['k', 'v']] });
+    });
+
+    it('PRP-09: a whole-numbered float trait is accepted as an integer (ord Trait rejects floats)', async () => {
+      // a1 01 a1 01 a1 61 6b f9 3c00 = {1: {1: {"k": 1.0 (half float)}}}
+      expect(await props('a101a101a1616bf93c00')).toEqual({ gallery: [], traits: [['k', 1]] });
+    });
+
+    it('PRP-12: a repeated struct key drops the properties (ord keeps the later value)', async () => {
+      // a2 01 a1 00 61 61 01 a1 00 61 62 = {1: {0: "a"}, 1: {0: "b"}}
+      expect(await props('a201a100616101a1006162')).toBe(undefined);
+    });
+  });
+});

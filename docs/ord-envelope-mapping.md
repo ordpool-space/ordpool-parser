@@ -6,9 +6,31 @@ Each table row is mirrored in the code table `src/mapping/` and checked by `src/
 
 ## Sources
 
-TODO
+| What | Version |
+|---|---|
+| ord as built for our regtest and our ord instance | cat21-ord `f11b60730ce32461ac40ece116a29b84b618a10f` (0.27.0-27, branch `index-cat21`) |
+| ord upstream master | `75db9a12d05392577cb5a3c37234cb6d111a784f`; `git diff 11e4cf05 upstream/master -- src/inscriptions src/properties.rs` is empty |
+| minicbor / minicbor-derive (properties) | 2.2.1 / 0.19.3 |
+
+Rows cover the decode side in this repo. The encode side lives in ordpool-sdk, the `/content` and `/preview` routes in the ordpool backend.
+
+Variants: `decode` is `InscriptionParserService`; `preview` is `InscriptionPreviewService`. The parser has no network branch for these rows.
+
+Deliberate deviations: the properties edge cases (CMP-04, PRP-03, PRP-06, PRP-08, PRP-09, PRP-12). No mainnet inscription is known to hit any of them; each is pinned at the properties helper. A census over mainnet properties would decide whether one needs a fix.
+
+Not yet transcribed: the rows of the source mapping (ENV-*, FLD-*, CMP-*, PRP-*) that report no deviation. They join this table with their contract tests.
 
 ## Rows
 
 | ID | Source (citation) | Value | Our code | Variants | Status | Ref | Test |
 |---|---|---|---|---|---|---|---|
+| FLD-02 | Body = concatenation of every push after the separator; `None` when there is no separator (envelope.rs:67-73); JSON `content_length` null, `/content` 404 for None | `None / Some(empty) / Some(bytes)` | `hasBody`, `contentSize` (src/inscription/inscription-parser.service.ts extractFields, extractInscriptionData) | decode | match | B-02 | `src/mapping/ord-envelope.contract.spec.ts` |
+| FLD-08 | Delegate: FIRST delegate field only, malformed first value means no delegate (tag.rs:77-90, inscription.rs:267-269) | `first field` | `getDelegate()`; `getDelegates()` lists every decodable value (src/inscription/inscription-parser.service.ts) | decode | match | B-03 | `src/mapping/ord-envelope.contract.spec.ts` |
+| FLD-10 | Content encoding `HeaderValue::from_str(str::from_utf8(..).unwrap_or_default()).ok()` (inscription.rs:263-265): invalid UTF-8 gives Some(""), `/content` 406 (r.rs:310-331) | `invalid UTF-8 -> ""` | `getContentEncoding()` (src/inscription/inscription-parser.service.ts); `getDecodedContent` treats "" as uncompressed | decode | match | C-01 | `src/mapping/ord-envelope.contract.spec.ts` |
+| FLD-25 | Preview by EXACT content type from `Media::TABLE` (media.rs:71-112); no body -> `Media::Unknown` (inscription.rs:235-238) | `Media::TABLE + no body = Unknown` | `getPreviewKind`, `PREVIEW_TABLE` (src/inscription/inscription-preview.service.ts); extra `application/javascript` -> text | decode, preview | match | B-04 | `src/mapping/ord-envelope.contract.spec.ts` |
+| CMP-04 | Properties: `property_encoding` must equal `br` bytes, else no properties; brotli cap min(len*30, 4000000) (inscription.rs:346-383) | `br only` | `parseProperties` decodes any encoding through `getDecodedContent` (gzip, empty = raw), 1 MiB cap, no 30:1 ratio (src/inscription/inscription-parser.service.properties.helper.ts) | decode | deliberate | D-01 | `src/mapping/ord-envelope.contract.spec.ts` |
+| PRP-03 | Map keys read with `i64()`, a non-i64 key is an error (minicbor-derive 0.19.3 decode.rs:424-440) | `i64 keys` | `assertIntegerKeys` accepts any number or bigint (properties.helper.ts) | decode | deliberate | D-01 | `src/mapping/ord-envelope.contract.spec.ts` |
+| PRP-06 | `Item.index: Option<u32>`, CBOR null is None (properties.rs:34-36; minicbor decode.rs:123-128) | `u32 or null` | index must be a non-negative integer; null drops the properties, > u32 accepted (properties.helper.ts) | decode | deliberate | D-01 | `src/mapping/ord-envelope.contract.spec.ts` |
+| PRP-08 | `Traits`: definite map only, duplicate name is an error (properties.rs:220-243) | `definite map` | indefinite map accepted, duplicate name rejected (properties.helper.ts decodeTraits) | decode | deliberate | D-01 | `src/mapping/ord-envelope.contract.spec.ts` |
+| PRP-09 | `Trait`: Bool, Int (i64), Null, definite String; floats and tags error (properties.rs:159-198) | `bool, i64, null, string` | whole-numbered float accepted as integer, tagged values unwrapped (properties.helper.ts decodeTraits) | decode | deliberate | D-01 | `src/mapping/ord-envelope.contract.spec.ts` |
+| PRP-12 | Repeated struct key: the later value wins (minicbor-derive 0.19.3 decode.rs:352-385) | `last wins` | the CBOR reader throws on a repeated map key, the properties are dropped (src/lib/cbor.ts) | decode | deliberate | D-01 | `src/mapping/ord-envelope.contract.spec.ts` |

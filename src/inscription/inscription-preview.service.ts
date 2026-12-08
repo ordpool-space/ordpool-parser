@@ -65,10 +65,7 @@ export class InscriptionPreviewService {
       };
     }
 
-    let previewFunction: (inscription: ParsedInscription) => Promise<string> = getPreviewUnknown;
-    if (inscription.contentType && table[inscription.contentType]) {
-      previewFunction = table[inscription.contentType];
-    }
+    const previewFunction = PREVIEW_FUNCTIONS[getPreviewKind(inscription.contentType, inscription.hasBody)];
 
     if (previewFunction === getPreviewIframe) {
       return {
@@ -151,44 +148,88 @@ export class InscriptionPreviewService {
   }
 }
 
-const table: { [key: string]: (inscription: ParsedInscription) => Promise<string> } = {
-  'application/cbor': getPreviewUnknown,
-  'application/json': getPreviewText,
-  'application/octet-stream': getPreviewUnknown,
-  'application/pdf': getPreviewPdf,
-  'application/pgp-signature': getPreviewText,
-  'application/protobuf': getPreviewUnknown,
-  'application/x-javascript': getPreviewText,
-  'application/javascript': getPreviewText, // not mapped by ord, but valid as per RFC 4329
-  'application/yaml': getPreviewText,
-  'audio/flac': getPreviewAudio,
-  'audio/mpeg': getPreviewAudio,
-  'audio/wav': getPreviewAudio,
-  'font/otf': getPreviewUnknown, // TODO: implement preview-font, maybe, one day...
-  'font/ttf': getPreviewUnknown,
-  'font/woff': getPreviewUnknown,
-  'font/woff2': getPreviewUnknown,
-  'image/apng': getPreviewImage,
-  'image/avif': getPreviewImage,
-  'image/gif': getPreviewImage,
-  'image/jpeg': getPreviewImage,
-  'image/png': getPreviewImage,
-  'image/svg+xml': getPreviewIframe,
-  'image/webp': getPreviewImage,
-  'model/gltf+json': getPreviewModel,
-  'model/gltf-binary': getPreviewModel,
-  'model/stl': getPreviewUnknown,
-  'text/css': getPreviewText,
-  'text/html': getPreviewIframe,
-  'text/html;charset=utf-8': getPreviewIframe,
-  'text/javascript': getPreviewText,
-  'text/markdown': getPreviewMarkdown,
-  'text/markdown;charset=utf-8': getPreviewMarkdown,
-  'text/plain': getPreviewText,
-  'text/plain;charset=utf-8': getPreviewText,
-  'text/x-python': getPreviewText,
-  'video/mp4': getPreviewVideo,
-  'video/webm': getPreviewVideo,
+/**
+ * How a preview renders an inscription. ord's `Media` enum (media.rs) with
+ * `Code` and `Text` folded into `text`: our text preview shows code too, and
+ * getContentTypeInstructions picks the code viewer.
+ */
+export type PreviewKind =
+  'audio' | 'font' | 'iframe' | 'image' | 'markdown' | 'model' | 'pdf' | 'text' | 'unknown' | 'video';
+
+/**
+ * Exact content-type string to preview kind, after ord's `Media::TABLE`
+ * (media.rs:71-112 in cat21-ord f11b6073, equal to ord 0.27.0). Lookup is by the
+ * EXACT string, as ord's `FromStr` does. One entry is ours alone:
+ * `application/javascript` (RFC 4329), which ord maps to Unknown.
+ */
+const PREVIEW_TABLE: ReadonlyMap<string, PreviewKind> = new Map<string, PreviewKind>([
+  ['application/cbor', 'unknown'],
+  ['application/json', 'text'],
+  ['application/octet-stream', 'unknown'],
+  ['application/pdf', 'pdf'],
+  ['application/pgp-signature', 'text'],
+  ['application/protobuf', 'unknown'],
+  ['application/x-bittorrent', 'unknown'],
+  ['application/x-javascript', 'text'],
+  ['application/javascript', 'text'], // not mapped by ord, but valid as per RFC 4329
+  ['application/yaml', 'text'],
+  ['audio/flac', 'audio'],
+  ['audio/mpeg', 'audio'],
+  ['audio/ogg', 'audio'],
+  ['audio/ogg;codecs=opus', 'audio'],
+  ['audio/wav', 'audio'],
+  ['font/otf', 'font'],
+  ['font/ttf', 'font'],
+  ['font/woff', 'font'],
+  ['font/woff2', 'font'],
+  ['image/apng', 'image'],
+  ['image/avif', 'image'],
+  ['image/gif', 'image'],
+  ['image/jpeg', 'image'],
+  ['image/jxl', 'image'],
+  ['image/png', 'image'],
+  ['image/svg+xml', 'iframe'],
+  ['image/webp', 'image'],
+  ['model/gltf+json', 'model'],
+  ['model/gltf-binary', 'model'],
+  ['model/stl', 'unknown'],
+  ['text/css', 'text'],
+  ['text/html', 'iframe'],
+  ['text/html;charset=utf-8', 'iframe'],
+  ['text/javascript', 'text'],
+  ['text/markdown', 'markdown'],
+  ['text/markdown;charset=utf-8', 'markdown'],
+  ['text/plain', 'text'],
+  ['text/plain;charset=utf-8', 'text'],
+  ['text/x-python', 'text'],
+  ['video/mp4', 'video'],
+  ['video/webm', 'video'],
+]);
+
+/**
+ * The preview kind ord would choose: `Media::Unknown` when the inscription has
+ * no body (inscription.rs:235-238), otherwise the exact content-type lookup,
+ * Unknown for a missing or unlisted type. A Map lookup, so a content type such
+ * as `constructor` or `__proto__` is unlisted rather than an inherited member.
+ */
+export function getPreviewKind(contentType: string | undefined, hasBody: boolean): PreviewKind {
+  if (!hasBody || contentType === undefined) {
+    return 'unknown';
+  }
+  return PREVIEW_TABLE.get(contentType) ?? 'unknown';
+}
+
+const PREVIEW_FUNCTIONS: Record<PreviewKind, (inscription: ParsedInscription) => Promise<string>> = {
+  audio: getPreviewAudio,
+  font: getPreviewFont,
+  iframe: getPreviewIframe,
+  image: getPreviewImage,
+  markdown: getPreviewMarkdown,
+  model: getPreviewModel,
+  pdf: getPreviewPdf,
+  text: getPreviewText,
+  unknown: getPreviewUnknown,
+  video: getPreviewVideo,
 };
 
 
@@ -213,6 +254,45 @@ async function getPreviewAudio(inscription: ParsedInscription): Promise<string> 
     <audio controls>
       <source src='${dataUri}'>
     </audio>
+  </body>
+</html>`;
+}
+
+// After ord's templates/preview-font.html and static/preview-font.css, with
+// the stylesheet inlined and the font embedded as a data URI.
+async function getPreviewFont(inscription: ParsedInscription): Promise<string> {
+
+  const dataUri = await inscription.getDataUri();
+  return `<!doctype html>
+<html lang='en'>
+  <head>
+    <meta charset='utf-8'>
+    <style>
+      @font-face {
+        font-family: 'Inscription';
+        src: url('${dataUri}');
+      }
+      html, body, textarea {
+        background-color: #292c2f;
+        height: 100%;
+      }
+      body {
+        margin: 0;
+      }
+      textarea {
+        border: 0;
+        box-sizing: border-box;
+        color: #a1adb8;
+        font-family: 'Inscription';
+        font-size: 24px;
+        padding: 5vmin;
+        resize: none;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <textarea>Sphinx of black quartz, judge my vow.</textarea>
   </body>
 </html>`;
 }
