@@ -546,8 +546,12 @@ export class DigitalArtifactAnalyserService {
     }
 
     // Rune stats ship in pairs (overall + non-uncommon). UNCOMMON•GOODS
-    // (rune 1:0, no premine, no cap, mintable forever) dominates every
-    // "most active" / "top mint count" stat in ~every block.
+    // (rune 1:0, no premine, amount 1, cap u128::MAX, mint window from height
+    // 840000 up to but excluding 1050000; ord index.rs:399-405, entry.rs:70-74)
+    // dominates every "most active" / "top mint count" stat in ~every block.
+    // These counts are mint ATTEMPTS as written in the runestone: whether ord
+    // credited a mint depends on index state (cap, earlier mints, height
+    // window), which is the indexer's call, not the parser's.
     stats.runes.mostActiveMint = mostActiveRuneMint;
     stats.runes.mostActiveNonUncommonMint = mostActiveNonUncommonRuneMint;
     stats.runes.uniqueMintsCount = runeMintActivity.size;
