@@ -115,4 +115,6 @@ Rows whose code lives in the ordpool backend (OTS calendar API and poller, the B
 
 | ID | Source (citation) | Value | Our code | Variants | Status | Ref | Test |
 |---|---|---|---|---|---|---|---|
+| BMP-01 | `logTxSize(value, max)`: `Math.min(max \|\| Infinity, Math.max(1, Math.ceil(Math.log10(value)) - 5))`, value = sum of outputs (bitfeed client/src/utils/misc.js:1-5; BitcoinTx.js:125-129) | `max(1, ceil(log10(value)) - 5)` | `logTxSize`, credited to bitfeed (src/bitmap/bitmap-renderer.ts) | all | match | C-30 | `src/mapping/parser-protocols/bitmap.contract.spec.ts` |
+| BMP-03 | SVGRenderer: default `color = 'orange'`, path commands joined with spaces, viewBox from `getBBox()` (bitlodo/bitmap-utils SVGRenderer.tsx:11, :43, :57-61) | `orange, getBBox viewBox` | default `#F7931A`, one path without separators, viewBox `0 0 maxRight maxBottom`, half-unit gap (src/bitmap/bitmap-renderer.ts) | all | deliberate | D-25 | `src/mapping/parser-protocols/bitmap.contract.spec.ts` |
 

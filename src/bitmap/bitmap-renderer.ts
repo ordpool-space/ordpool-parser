@@ -4,10 +4,13 @@
 // block. The community renders the claimed block as a Mondrian-style
 // arrangement of orange squares sized by per-transaction output value.
 //
-// Two pieces of math, both from bitlodo's MIT reference implementation:
+// Two pieces of math:
 //
-//   - logTxSize(sats): per-tx square size from the sum of vout values.
-//   - MondrianLayout (sibling file): pack the sizes into a 2D grid.
+//   - logTxSize(sats): per-tx square size from the sum of vout values, from
+//     bitfeed (bitfeed-project/bitfeed `client/src/utils/misc.js:1-5`).
+//   - MondrianLayout (sibling file): pack the sizes into a 2D grid, from
+//     bitlodo/bitmap-utils `utils/MondrianLayout.js` (MIT), itself adapted
+//     from bitfeed's `TxMondrianPoolScene.js`.
 //
 // Pixel-perfect parity with bitlodo's `padd = 0.5` half-unit gap is
 // preserved. Output is a single <path> element matching the original.
@@ -22,7 +25,8 @@ export interface BitmapRenderOptions {
 }
 
 /**
- * Per-tx square size from a sat total. Matches bitlodo's `logTxSize`:
+ * Per-tx square size from a sat total. Matches bitfeed's `logTxSize`
+ * (`client/src/utils/misc.js:1-5`, called without `max`):
  *   size = max(1, ceil(log10(max(sats, 1))) - 5)
  *
  * 1 BTC (1e8 sats) -> size 3. 50 BTC coinbase (5e9 sats) -> size 5.
