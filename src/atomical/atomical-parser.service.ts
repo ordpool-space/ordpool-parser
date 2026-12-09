@@ -39,6 +39,30 @@ function buildFile(name: string, contentType: string, data: Uint8Array): Atomica
   };
 }
 
+/** `ATOMICALS_ACTIVATION_HEIGHT` mainnet (atomicals-electrumx coins.py:692). */
+export const ATOMICALS_ACTIVATION_HEIGHT = 808_080;
+
+/**
+ * Decodes an atomical payload. The envelope MUST decode to a CBOR map;
+ * anything else (array, primitive, raw bytes, invalid CBOR) yields null.
+ *
+ * strictUtf8: atomicals-electrumx decodes with cbor2, which raises
+ * CBORDecodeError on invalid UTF-8; its caller catches with a bare
+ * `except` and SKIPS the tx input (util_atomicals.py:1308).
+ */
+function decodeAtomicalPayload(payload: Uint8Array, onError?: OnParseError): Record<string, unknown> | null {
+  try {
+    const raw: unknown = CBOR.decodeFirst(payload, undefined, undefined, true);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && !ArrayBuffer.isView(raw)) {
+      return raw as Record<string, unknown>;
+    }
+    return null;
+  } catch (e) {
+    onError?.(e);
+    return null;
+  }
+}
+
 /**
  * Extracts Atomicals from a Bitcoin transaction.
  * Detects the atomical envelope marker, extracts the operation type,
@@ -48,27 +72,61 @@ export class AtomicalParserService {
 
   /**
    * Parses a transaction and returns a ParsedAtomical if an atomical envelope is found.
-   * Extracts the operation type immediately. CBOR payload decoding is deferred
-   * to getArgs()/getFiles() — same lazy pattern as the inscription parser.
+   * Extracts the operation type and decodes the CBOR payload up front, because
+   * the payload decides which input carries the atomical.
+   *
+   * Input selection follows the reference indexer
+   * (`parse_protocols_operations_from_witness_array`, util_atomicals.py:1295-1352):
+   * inputs are tried in order, and an input whose non-empty payload does not
+   * CBOR-decode to a map is skipped in favour of the next one. Reporting an
+   * atomical for such an input would count an artifact the reference does
+   * not, and those counts reach ordpool_stats. An EMPTY payload is not an
+   * error there: the decode is skipped and the operation stands.
+   *
+   * Not replicated: the reference also skips an input whose `meta`, `args`,
+   * `ctx` or `init` is not a whitelisted dict (`is_sanitized_dict_whitelist_only`).
+   * That rule needs its own on-chain evidence, and the helper has a quirk
+   * worth matching deliberately rather than by accident (it returns on the
+   * FIRST nested dict instead of checking every key).
+   *
+   * Height: the reference parses witnesses only from `ATOMICALS_ACTIVATION_HEIGHT`
+   * 808080 (coins.py:692, block_processor.py:3646). A tx confirmed below it
+   * has no atomical; an unconfirmed tx confirms above it.
    */
   static parse(transaction: {
     txid: string,
-    vin: { witness?: string[] }[]
+    vin: { witness?: string[] }[],
+    status?: { block_height?: number },
   }, onError?: OnParseError): ParsedAtomical | null {
 
     // Outside try/catch — see InscriptionParserService.parse for rationale.
     assertEsploraShape(transaction, 'AtomicalParserService.parse');
 
+    const blockHeight = transaction.status?.block_height;
+    if (blockHeight !== undefined && blockHeight < ATOMICALS_ACTIVATION_HEIGHT) {
+      return null;
+    }
+
     try {
-      // Extract the full envelope (operation + CBOR payload) from the first matching witness
-      // No need for a separate hasAtomical() guard — envelope extraction returns null if no mark
       let envelope: AtomicalEnvelope | null = null;
+      let decodedPayload: Record<string, unknown> | null = null;
       for (const vin of transaction.vin) {
-        if (vin.witness) {
-          envelope = extractAtomicalEnvelopeFromWitness(vin.witness);
-          if (envelope !== null) {
-            break;
-          }
+        if (!vin.witness) {
+          continue;
+        }
+        const candidate = extractAtomicalEnvelopeFromWitness(vin.witness);
+        if (candidate === null) {
+          continue;
+        }
+        if (candidate.payload.length === 0) {
+          envelope = candidate;
+          break;
+        }
+        const decoded = decodeAtomicalPayload(candidate.payload, onError);
+        if (decoded !== null) {
+          envelope = candidate;
+          decodedPayload = decoded;
+          break;
         }
       }
 
@@ -77,58 +135,8 @@ export class AtomicalParserService {
       }
 
       const payloadRaw = envelope.payload;
-
-      let decoded = false;
-      let decodedPayload: Record<string, unknown> | null = null;
       let cachedFiles: AtomicalFile[] | null = null;
-      function decodePayload(): Record<string, unknown> | null {
-        if (decoded) {
-          return decodedPayload;
-        }
-        decoded = true;
-        if (payloadRaw.length === 0) {
-          decodedPayload = null;
-          return null;
-        }
-        try {
-          // strictUtf8: atomicals-electrumx decodes with cbor2, which raises
-          // CBORDecodeError on invalid UTF-8; its caller catches with a bare
-          // `except` and SKIPS the tx input (util_atomicals.py:1308).
-          const raw: unknown = CBOR.decodeFirst(payloadRaw, undefined, undefined, true);
-          // The atomical envelope MUST decode to a CBOR map. Anything else
-          // (array, primitive, raw bytes) is malformed and we treat as no payload.
-          if (raw && typeof raw === 'object' && !Array.isArray(raw) && !ArrayBuffer.isView(raw)) {
-            decodedPayload = raw as Record<string, unknown>;
-          } else {
-            decodedPayload = null;
-          }
-          return decodedPayload;
-        } catch (e) {
-          onError?.(e);
-          decodedPayload = null;
-          return null;
-        }
-      }
-
-      // A non-empty payload that does not CBOR-decode, or does not decode to a
-      // map, makes the reference indexer `continue` past this input, so NO
-      // atomical is recorded for it at all (atomicals-electrumx,
-      // `parse_protocols_operations_from_witness_array`, util_atomicals.py:1306
-      // to 1317). Reporting one here would count an artifact the reference does
-      // not, and those counts reach ordpool_stats.
-      //
-      // An EMPTY payload is not an error there: the decode is skipped entirely
-      // and the operation still stands, so it still stands here.
-      //
-      // The reference ALSO rejects a payload whose `meta`, `args`, `ctx` or
-      // `init` is not a whitelisted dict (`is_sanitized_dict_whitelist_only`).
-      // That rule is not replicated yet and is tracked separately; it needs its
-      // own on-chain evidence, and the helper has a quirk worth matching
-      // deliberately rather than by accident (it returns on the FIRST nested
-      // dict instead of checking every key).
-      if (payloadRaw.length > 0 && decodePayload() === null) {
-        return null;
-      }
+      const decodePayload = (): Record<string, unknown> | null => decodedPayload;
 
       return {
         type: DigitalArtifactType.Atomical,

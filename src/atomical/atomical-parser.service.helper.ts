@@ -1,11 +1,9 @@
 import { bytesToHex, concatUint8Arrays, hexToBytes, isStringInArrayOfStrings } from '../lib/conversions';
-import { OP_ENDIF, OP_IF, OP_PUSHBYTES_4 } from '../lib/op-codes';
-import { readPushdata } from '../lib/reader';
+import { OP_ENDIF, OP_IF, OP_PUSHBYTES_4, OP_PUSHDATA1, OP_PUSHDATA2, OP_PUSHDATA4 } from '../lib/op-codes';
 
-// Mirrors atomicals-electrumx parse_protocols_operations_from_witness_for_input,
-// which scans for any OP_IF followed by push4 "atom" -- regardless of the
-// byte preceding OP_IF (standard tapscript uses OP_FALSE, but the reference
-// indexer doesn't require it).
+// OP_IF followed by push4 "atom". The quick check (`hasAtomical`) looks for it
+// anywhere; the envelope extraction places it the way the reference indexer
+// does (see `extractAtomicalEnvelope`).
 const ATOMICAL_MARK = new Uint8Array([OP_IF, OP_PUSHBYTES_4, 0x61, 0x74, 0x6f, 0x6d]); // 0x61, 0x74, 0x6f, 0x6d = 'a','t','o','m'
 const ATOMICAL_MARK_HEX = bytesToHex(ATOMICAL_MARK);
 
@@ -129,25 +127,17 @@ export const ATOMICAL_OPERATION_LABELS: Record<AtomicalOperation, string> = {
 };
 
 /**
- * Finds the atomical mark in raw witness bytes and extracts the operation type.
- *
- * After the 6-byte mark, the next pushdata contains the operation identifier.
- * Single-byte ASCII ops: 'x' (0x78), 'y' (0x79), 'z' (0x7a).
- * Multi-byte ops: 'nft', 'ft', 'dft', 'mod', 'evt', 'dat', 'sl'.
+ * Extracts the atomical operation from one witness element, with the same
+ * placement and operation rules as `extractAtomicalEnvelope`.
  *
  * @param raw - The raw witness bytes.
- * @returns The operation string, or null if no atomical mark found.
+ * @returns The operation string, or null if the element carries no atomical.
  */
 export function extractAtomicalOperation(raw: Uint8Array): AtomicalOperation | null {
-  const afterMark = getNextAtomicalMark(raw, 0);
-  if (afterMark === -1) {
-    return null;
-  }
   try {
-    const [slice] = readPushdata(raw, afterMark);
-    return mapOperationString(String.fromCharCode(...slice));
+    return extractAtomicalEnvelope(raw)?.operation ?? null;
   } catch {
-    return 'unknown';
+    return null;
   }
 }
 
@@ -160,8 +150,7 @@ export function extractAtomicalOperation(raw: Uint8Array): AtomicalOperation | n
 export function extractAtomicalOperationFromWitness(witness: string[]): AtomicalOperation | null {
   for (const element of witness) {
     if (element.includes(ATOMICAL_MARK_HEX)) {
-      const raw = hexToBytes(element);
-      const op = extractAtomicalOperation(raw);
+      const op = extractAtomicalOperation(hexToBytes(element));
       if (op !== null) {
         return op;
       }
@@ -183,10 +172,11 @@ export interface AtomicalEnvelope {
  * immediately after the mark (i.e., where the operation pushdata starts).
  * Returns -1 if no mark is found.
  *
- * Modeled after getNextInscriptionMark() in the inscription parser.
+ * The mark must start before `raw.length - 5`, the bound of the reference
+ * indexer's scan loop (`while n < script_entry_len - 5`).
  */
 export function getNextAtomicalMark(raw: Uint8Array, startPosition: number): number {
-  for (let i = startPosition; i <= raw.length - ATOMICAL_MARK.length; i++) {
+  for (let i = startPosition; i < raw.length - 5 && i <= raw.length - ATOMICAL_MARK.length; i++) {
     let match = true;
     for (let j = 0; j < ATOMICAL_MARK.length; j++) {
       if (raw[i + j] !== ATOMICAL_MARK[j]) {
@@ -202,43 +192,125 @@ export function getNextAtomicalMark(raw: Uint8Array, startPosition: number): num
 }
 
 /**
- * Extracts the full atomical envelope from raw witness bytes:
- * operation string + concatenated CBOR payload chunks.
+ * The operation pushes the reference indexer knows, push-length byte
+ * included, checked 3-letter first, then 2-letter, then 1-letter
+ * (`parse_operation_from_script`, util_atomicals.py:1119-1170).
+ */
+const OPERATION_PUSHES: ReadonlyArray<readonly [AtomicalOperation, readonly number[]]> = [
+  ['nft', [0x03, 0x6e, 0x66, 0x74]],
+  ['dft', [0x03, 0x64, 0x66, 0x74]],
+  ['mod', [0x03, 0x6d, 0x6f, 0x64]],
+  ['evt', [0x03, 0x65, 0x76, 0x74]],
+  ['dmt', [0x03, 0x64, 0x6d, 0x74]],
+  ['dat', [0x03, 0x64, 0x61, 0x74]],
+  ['ft',  [0x02, 0x66, 0x74]],
+  ['sl',  [0x02, 0x73, 0x6c]],
+  ['x',   [0x01, 0x78]],
+  ['y',   [0x01, 0x79]],
+  ['z',   [0x01, 0x7a]],
+];
+
+/**
+ * Matches a known operation push at `n`. The reference requires at least one
+ * byte after the push (`n + len < script_len`, strict).
  *
- * Uses readPushdata() to correctly handle multi-chunk payloads (>520 bytes),
- * same approach as the inscription parser's body extraction.
+ * @returns The operation and the position after its push, or null for an
+ *   unknown operation (the reference returns `None, None` and records nothing).
+ */
+function readOperation(raw: Uint8Array, n: number): [AtomicalOperation, number] | null {
+  for (const [operation, bytes] of OPERATION_PUSHES) {
+    if (n + bytes.length < raw.length && bytes.every((b, k) => raw[n + k] === b)) {
+      return [operation, n + bytes.length];
+    }
+  }
+  return null;
+}
+
+/**
+ * Concatenates the data of every push up to OP_ENDIF or the end of the
+ * script; any other opcode is skipped, the way the reference does
+ * (`parse_atomicals_data_definition_operation`, util_atomicals.py:1098-1113).
  *
- * Envelope layout after the 6-byte mark:
- *   <pushdata: operation string>    e.g., 03 "dft"
- *   <pushdata: CBOR chunk 1>       up to 520 bytes each
- *   <pushdata: CBOR chunk 2>
- *   ...
+ * @throws when a push runs past the end of the script (the reference raises
+ *   `ScriptError` there).
+ */
+function readPayload(raw: Uint8Array, n: number): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  while (n < raw.length) {
+    const op = raw[n];
+    n++;
+    if (op === OP_ENDIF) {
+      break;
+    }
+    if (op > OP_PUSHDATA4) {
+      continue;
+    }
+    let length: number;
+    if (op < OP_PUSHDATA1) {
+      length = op;
+    } else if (op === OP_PUSHDATA1) {
+      if (n + 1 > raw.length) {
+        throw new Error('Atomical payload: truncated OP_PUSHDATA1 length');
+      }
+      length = raw[n];
+      n += 1;
+    } else if (op === OP_PUSHDATA2) {
+      if (n + 2 > raw.length) {
+        throw new Error('Atomical payload: truncated OP_PUSHDATA2 length');
+      }
+      length = raw[n] | (raw[n + 1] << 8);
+      n += 2;
+    } else {
+      if (n + 4 > raw.length) {
+        throw new Error('Atomical payload: truncated OP_PUSHDATA4 length');
+      }
+      length = (raw[n] | (raw[n + 1] << 8) | (raw[n + 2] << 16)) + raw[n + 3] * 0x1000000;
+      n += 4;
+    }
+    if (n + length > raw.length) {
+      throw new Error('Atomical payload: push runs past the end of the script');
+    }
+    chunks.push(raw.subarray(n, n + length));
+    n += length;
+  }
+  return concatUint8Arrays(chunks);
+}
+
+/**
+ * Extracts the atomical envelope from one witness element the way the
+ * reference indexer does (`parse_protocols_operations_from_witness_for_input`,
+ * util_atomicals.py:1258-1290):
+ *
+ * - The element is a tapscript of at least 39 bytes that starts with a 32-byte
+ *   push (`0x20 <pubkey>`); anything else is skipped.
+ * - After the pubkey, the first OP_IF + push4 "atom" is the envelope. Only the
+ *   first one counts: an unknown operation after it means no atomical in this
+ *   element, the scan does not look for a second mark.
+ * - The operation must be one of the known pushes (`OPERATION_PUSHES`).
+ * - The payload is every push up to OP_ENDIF; other opcodes are skipped.
+ *
+ * Envelope layout:
+ *   0x20 <32-byte pubkey> ... OP_IF
+ *   <push4 "atom">
+ *   <operation push>                e.g. 03 "dft"
+ *   <payload pushes>                up to 520 bytes each
  *   OP_ENDIF (0x68)
+ *
+ * @throws when a payload push runs past the end of the element.
  */
 export function extractAtomicalEnvelope(raw: Uint8Array): AtomicalEnvelope | null {
-  const afterMark = getNextAtomicalMark(raw, 0);
+  if (raw.length < 39 || raw[0] !== 0x20) {
+    return null;
+  }
+  const afterMark = getNextAtomicalMark(raw, 33);
   if (afterMark === -1) {
     return null;
   }
-
-  let pointer = afterMark;
-
-  // Read the operation string
-  let slice: Uint8Array;
-  [slice, pointer] = readPushdata(raw, pointer);
-  const opString = String.fromCharCode(...slice);
-  const operation = mapOperationString(opString);
-
-  // Collect CBOR payload chunks until OP_ENDIF (same pattern as inscription body)
-  const chunks: Uint8Array[] = [];
-  while (pointer < raw.length && raw[pointer] !== OP_ENDIF) {
-    [slice, pointer] = readPushdata(raw, pointer);
-    chunks.push(slice);
+  const operation = readOperation(raw, afterMark);
+  if (operation === null) {
+    return null;
   }
-
-  const payload = concatUint8Arrays(chunks);
-
-  return { operation, payload };
+  return { operation: operation[0], payload: readPayload(raw, operation[1]) };
 }
 
 /**
@@ -255,24 +327,4 @@ export function extractAtomicalEnvelopeFromWitness(witness: string[]): AtomicalE
     }
   }
   return null;
-}
-
-/**
- * Maps an operation string to the AtomicalOperation type.
- */
-function mapOperationString(opString: string): AtomicalOperation {
-  switch (opString) {
-    case 'nft': return 'nft';
-    case 'ft': return 'ft';
-    case 'dft': return 'dft';
-    case 'dmt': return 'dmt';
-    case 'mod': return 'mod';
-    case 'evt': return 'evt';
-    case 'dat': return 'dat';
-    case 'sl': return 'sl';
-    case 'x': return 'x';   // splat: split FT UTXO into separate outputs
-    case 'y': return 'y';   // split: similar FT UTXO split
-    case 'z': return 'z';   // custom-color: set custom coloring on FT outputs
-    default: return 'unknown';
-  }
 }
