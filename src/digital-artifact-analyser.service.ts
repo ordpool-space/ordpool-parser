@@ -748,8 +748,9 @@ export class DigitalArtifactAnalyserService {
 
       case DigitalArtifactType.Src101: {
         flags |= OrdpoolTransactionFlags.ordpool_stamp;
-        const parsed = parseSrc101Content((artifact as ParsedSrc101).getContent());
-        if (parsed && getSrc101Flaws(parsed).length === 0) {
+        const src101 = artifact as ParsedSrc101;
+        const parsed = parseSrc101Content(src101.getContent());
+        if (parsed && getSrc101Flaws(parsed, src101.blockHeight).length === 0) {
           flags |= OrdpoolTransactionFlags.ordpool_src101;
         }
         break;

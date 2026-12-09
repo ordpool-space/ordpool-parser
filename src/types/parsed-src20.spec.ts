@@ -114,9 +114,9 @@ describe('getSrc20Flaws', () => {
     expect(getSrc20Flaws(mint)).toEqual([]);
   });
 
-  it('should accept tickers up to 20 characters (DB column limit)', () => {
+  it('should reject a 20-character ticker, the limit is 5 (src20.py:667)', () => {
     const mint: Src20Parsed = { p: 'src-20', op: 'mint', tick: '12345678901234567890', amt: '100' };
-    expect(getSrc20Flaws(mint)).toEqual([]);
+    expect(getSrc20Flaws(mint)).toEqual(['ticker_too_long']);
   });
 
 

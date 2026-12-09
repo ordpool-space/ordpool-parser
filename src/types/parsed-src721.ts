@@ -63,11 +63,12 @@ const SRC721_OPS = ['deploy', 'mint'] as const;
 
 /**
  * Parses raw SRC-721 JSON content into a typed object. Liberal -- accepts
- * anything with p:'src-721' and a known op. Lowercase only (canonical
- * src721.py uppercases for compare, the spec examples are lowercase).
+ * anything with p 'src-721' and a known op, both compared ignoring case as
+ * src721.py does (it uppercases `op` before comparing, src721.py:23, :37);
+ * `op` comes back lowercased.
  */
 export function parseSrc721Content(content: string): Src721Parsed | null {
-  return parseProtocolJson<Src721Parsed>(content, 'src-721', SRC721_OPS);
+  return parseProtocolJson<Src721Parsed>(content, 'src-721', SRC721_OPS, true);
 }
 
 /**

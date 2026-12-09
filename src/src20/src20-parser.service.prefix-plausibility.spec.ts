@@ -7,9 +7,10 @@ import { Src20ParserService } from './src20-parser.service';
  * Both this parser and the STAMP one read it, slice by it, and then look for
  * the `stamp:` marker. Two things have to hold for that to be sound:
  *
- * 1. The declared length must fit the payload. `Uint8Array.slice` clamps past
- *    the end, so an absurd length does not throw, it silently yields the rest
- *    of the buffer and the marker test still runs against it.
+ * 1. The declared length must fit the payload. stampchain's
+ *    `decode_checkmultisig` raises "invalid data length" when the decrypted
+ *    chunk is shorter than `2 + length` (transaction_utils.py:644-645), so such
+ *    a transaction carries no stamp.
  * 2. The marker has to sit at the START. A Counterparty message carries
  *    `stamp:<base64>` somewhere inside it, so a substring test matches any
  *    Counterparty-encoded stamp and stores its raw message as SRC-20 content.
@@ -57,20 +58,23 @@ describe('ARC4 multisig: the length prefix must be plausible and the marker must
    * reading the third adds `wy` rather than the missing characters, so the
    * two-pubkey extraction is right and the data is simply short.
    *
-   * `slice` clamps, so the parser reports what the bytes say. A bounds check
-   * on the declared length would reject this transaction outright, which is
-   * why neither path has one.
+   * stampchain rejects it: the decrypted chunk is shorter than `2 + length`
+   * (transaction_utils.py:644-645, "invalid data length"), so it is no stamp.
    */
   const UNPADDED_OVERRUN = '0e1c4d6fcf195d2f46d166455a6766f43523487b261da4be0dc6b14df2e759c7';
 
-  describe('real stamps keep working', () => {
+  describe('a declared length that overruns the payload', () => {
 
-    it('reports a real mint whose declared length overruns the payload', () => {
-      const src20 = Src20ParserService.parse(readTransaction(UNPADDED_OVERRUN));
-
-      expect(src20).not.toBeNull();
-      expect(src20!.getContent()).toBe('{"p":"src-20","op":"mint","tick":"abcde","amt":"100000');
+    it('rejects the mint in the SRC-20 path, as stampchain does', () => {
+      expect(Src20ParserService.parse(readTransaction(UNPADDED_OVERRUN))).toBeNull();
     });
+
+    it('rejects the mint in the STAMP path too', () => {
+      expect(StampParserService.parse(readTransaction(UNPADDED_OVERRUN))).toBeNull();
+    });
+  });
+
+  describe('real stamps keep working', () => {
 
     it('parses the earliest ARC4 multisig stamp', () => {
       const src20 = Src20ParserService.parse(readTransaction(CLEAN_EARLY));

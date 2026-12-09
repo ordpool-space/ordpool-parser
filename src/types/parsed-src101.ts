@@ -15,14 +15,20 @@ export interface ParsedSrc101 extends DigitalArtifact {
    * The raw JSON content string.
    */
   getContent: () => string;
+
+  /**
+   * Height of the block that confirmed the transaction, `undefined` while it is
+   * unconfirmed. The mint key set depends on it (getSrc101Flaws).
+   */
+  blockHeight: number | undefined;
 }
 
 // -- Structured types for SRC-101 content validation --
 
 // Canonical ops per stampchain-io/btc_stamps src101.py (handle_deploy /
-// handle_mint / handle_transfer / handle_renew / handle_setrecord). The
-// dispatcher uppercases before comparing; we accept lowercase only to match
-// our SRC-20 / SRC-721 convention and the on-chain examples in BitNameService.
+// handle_mint / handle_transfer / handle_renew / handle_setrecord).
+// `check_src101_inputs` lowercases `p` and `op` before comparing
+// (src101.py:1052, :1076); parseSrc101Content does the same.
 export type Src101Operation = 'deploy' | 'mint' | 'transfer' | 'renew' | 'setrecord';
 
 export interface Src101Deploy {
@@ -96,21 +102,59 @@ export type Src101Flaw =
   | 'missing_name'              // deploy without name
   | 'missing_root'              // deploy without root TLD
   | 'missing_tokenid'           // mint/transfer/renew/setrecord without tokenid array
-  | 'missing_hash';             // mint/transfer/renew/setrecord without deploy hash
+  | 'missing_hash'              // mint/transfer/renew/setrecord without deploy hash
+  | 'invalid_keys';             // key set differs from the op's set (src101.py:1053-1103)
 
 const SRC101_OPS = ['deploy', 'mint', 'transfer', 'renew', 'setrecord'] as const;
 
+/** `BTC_SRC101_IMG_OPTIONAL_BLOCK` (stampchain config.py:470): from here a mint may carry `img` and further keys. */
+export const BTC_SRC101_IMG_OPTIONAL_BLOCK = 872_200;
+
+/**
+ * The exact key set of each op, `check_src101_inputs` (src101.py:1053-1074).
+ * A mint before BTC_SRC101_IMG_OPTIONAL_BLOCK must have exactly
+ * SRC101_MINT_KEYS plus `img`; from that block on it must contain at least
+ * SRC101_MINT_KEYS.
+ */
+const SRC101_KEYS: Record<Exclude<Src101Operation, 'mint'>, readonly string[]> = {
+  deploy: ['p', 'root', 'op', 'name', 'lim', 'owner', 'rec', 'tick', 'pri', 'desc', 'mintstart', 'mintend', 'wla', 'imglp', 'imgf', 'idua'],
+  transfer: ['p', 'op', 'hash', 'toaddress', 'tokenid'],
+  setrecord: ['p', 'op', 'hash', 'tokenid', 'type', 'data', 'prim'],
+  renew: ['p', 'op', 'hash', 'tokenid', 'dua'],
+};
+const SRC101_MINT_KEYS: readonly string[] = ['p', 'op', 'hash', 'toaddress', 'tokenid', 'dua', 'prim', 'sig', 'coef'];
+
+function sameKeySet(actual: string[], expected: readonly string[]): boolean {
+  return actual.length === expected.length && expected.every(key => actual.includes(key));
+}
+
+function hasValidKeySet(parsed: Src101Parsed, blockHeight: number | undefined): boolean {
+  const keys = Object.keys(parsed);
+  if (parsed.op !== 'mint') {
+    return sameKeySet(keys, SRC101_KEYS[parsed.op]);
+  }
+  if (blockHeight !== undefined && blockHeight < BTC_SRC101_IMG_OPTIONAL_BLOCK) {
+    return sameKeySet(keys, [...SRC101_MINT_KEYS, 'img']);
+  }
+  return SRC101_MINT_KEYS.every(key => keys.includes(key));
+}
+
 /**
  * Parses raw SRC-101 JSON content into a typed object. Liberal -- accepts
- * anything with p:'src-101' and a known op.
+ * anything with p 'src-101' and a known op, both compared ignoring case;
+ * `op` comes back lowercased.
  */
 export function parseSrc101Content(content: string): Src101Parsed | null {
-  return parseProtocolJson<Src101Parsed>(content, 'src-101', SRC101_OPS);
+  return parseProtocolJson<Src101Parsed>(content, 'src-101', SRC101_OPS, true);
 }
 
 /**
  * Validates a parsed SRC-101 object. Empty array = valid; non-empty = caller
  * should NOT set ordpool_src101.
+ *
+ * `blockHeight` is the confirming block, `undefined` for an unconfirmed
+ * transaction (it lands above every activation height). The key set of each
+ * op is checked exactly as `check_src101_inputs` does.
  *
  * Mirrors the structural minimums in stampchain-io/btc_stamps
  * (src101.py:handle_*): deploy needs name + root; non-deploy ops need
@@ -118,8 +162,16 @@ export function parseSrc101Content(content: string): Src101Parsed | null {
  * isinstance(coef, int) / isinstance(img, list) gates because real deploys
  * sometimes use string-form ints, and our consumers don't read these fields.
  */
-export function getSrc101Flaws(parsed: Src101Parsed): Src101Flaw[] {
+export function getSrc101Flaws(parsed: Src101Parsed, blockHeight: number | undefined): Src101Flaw[] {
   const flaws: Src101Flaw[] = [];
+
+  if (!SRC101_OPS.includes(parsed.op)) {
+    flaws.push('unknown_op');
+    return flaws;
+  }
+  if (!hasValidKeySet(parsed, blockHeight)) {
+    flaws.push('invalid_keys');
+  }
 
   if (parsed.op === 'deploy') {
     const deploy = parsed as Src101Deploy;

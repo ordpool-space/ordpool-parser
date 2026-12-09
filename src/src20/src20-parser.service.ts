@@ -1,8 +1,5 @@
-import { Arc4 } from "../lib/arc4";
-import { bigEndianBytesToNumber, hexToBytes, unicodeStringToBytes } from "../lib/conversions";
-import { bytesToUnicodeString } from '../lib/conversions';
 import { assertEsploraShape } from '../lib/transaction-shape';
-import { concatenateMultisigPubkeys, hasKeyBurn } from './src20-parser.service.helper';
+import { decryptStampMultisig, isActiveAt, STAMP_HEIGHTS } from '../stamp/stamp-parser.service.helper';
 import { DigitalArtifactType } from "../types/digital-artifact";
 import { OnParseError } from '../types/parser-options';
 import { ParsedSrc20 } from "../types/parsed-src20";
@@ -37,6 +34,13 @@ import { ParsedSrc20 } from "../types/parsed-src20";
  */
 export class Src20ParserService {
 
+  /**
+   * Decodes an ARC4 multisig stamp whose content starts with `stamp:`, with the
+   * same rules as StampParserService's multisig path (decryptStampMultisig):
+   * strict 1-of-3 multisig, a burnkey in the third slot, the declared length
+   * within the payload, and block 793,068 or later. The content is returned
+   * without checking the `p` field; StampParserService routes by protocol.
+   */
   static parse(transaction: {
     txid: string;
     vin: { txid: string }[];
@@ -44,18 +48,29 @@ export class Src20ParserService {
       scriptpubkey: string,
       scriptpubkey_type: string
     }[];
+    status?: { block_height?: number };
   }, onError?: OnParseError): ParsedSrc20 | null {
 
     // Outside try/catch — see InscriptionParserService.parse for rationale.
     assertEsploraShape(transaction, 'Src20ParserService.parse');
 
     try {
-      // early exit by checking against known key burn addresses
-      if (!hasKeyBurn(transaction)) {
+      const blockHeight = transaction.status?.block_height;
+      if (!isActiveAt(blockHeight, STAMP_HEIGHTS.BTC_SRC20_GENESIS_BLOCK)) {
         return null;
       }
 
-      return Src20ParserService.decodeSrc20Transaction(transaction)
+      const content = decryptStampMultisig(transaction);
+      if (content === null) {
+        return null;
+      }
+
+      return {
+        type: DigitalArtifactType.Src20,
+        transactionId: transaction.txid,
+        uniqueId: `${DigitalArtifactType.Src20}-${transaction.txid}`,
+        getContent: () => content
+      };
     } catch (ex) {
       onError?.(ex);
       return null;
@@ -74,77 +89,8 @@ export class Src20ParserService {
       scriptpubkey: string,
       scriptpubkey_type: string
     }[];
+    status?: { block_height?: number };
   }): boolean {
-
-    // Right now, I don't know of a better way to determine if
-    // there is an SRC-20 token - without fully parsing it...
     return !!Src20ParserService.parse(transaction);
-  }
-
-  private static decodeSrc20Transaction(transaction: {
-    txid: string;
-    vin: { txid: string }[];
-    vout: {
-      scriptpubkey: string,
-      scriptpubkey_type: string
-    }[];
-  }): ParsedSrc20 | null {
-
-    try {
-      // 1. The transaction ID is the ARC4 key
-      const arc4Key = hexToBytes(transaction.vin[0].txid);
-
-      // 2. The payload rides in the first two pubkeys of each multisig output,
-      //    sign + nonce bytes stripped (shared with STAMP, same wire format).
-      const concatenatedPubkeys = concatenateMultisigPubkeys(transaction.vout);
-
-      // 4. Decrypt using RC4, staying in bytes.
-      //
-      // The payload is arbitrary binary, so it must never pass through a
-      // string. Decoding it as UTF-8 and re-encoding replaces every byte that
-      // is not valid UTF-8 with U+FFFD (EF BF BD), which both corrupts the
-      // content and moves the big-endian length prefix read below: a payload
-      // of 128 bytes (00 80) reads back as 239 (00 EF). Counterparty already
-      // decrypts via processBytes for this reason.
-      //
-      // The decrypted bytes are, in hex:
-      // 00457374616d703a7b2270223a227372632d3230222c226f70223a227472616e73666572222c227469636b223a225354455645222c22616d74223a22313030303030303030227d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-      const cipher = new Arc4(arc4Key);
-      const decrypted = cipher.processBytes(hexToBytes(concatenatedPubkeys));
-
-      // Extract the first two bytes to determine the length
-      // The first two bytes, is the expected length of the decoded data in hex
-      // (less any trailing zeros) for data validation.
-      const expectedLength = bigEndianBytesToNumber(decrypted.slice(0, 2));
-
-      // Deliberately NO bounds check on expectedLength. An unpadded real
-      // payload declares 1 to 2 bytes more than the buffer holds, and `slice`
-      // clamps instead of throwing, so its content still reads correctly. A
-      // bounds check here rejects those real mints. The leading-marker test
-      // below is the discriminator: a Counterparty message overruns by
-      // thousands of bytes AND fails that test, so it is already excluded.
-      const data = decrypted.slice(2, 2 + expectedLength);
-
-      // The marker has to LEAD, not merely be present: a Counterparty message
-      // holds `stamp:<base64>` somewhere inside it, and a substring test would
-      // report every Counterparty-encoded stamp as SRC-20 with the undecoded
-      // message as its content. Those belong to the Counterparty parser.
-      const result = bytesToUnicodeString(data);
-      if (!result || !result.startsWith('stamp:')) {
-        return null;
-      }
-
-      const content = result.replace('stamp:', '');
-
-      return {
-        type: DigitalArtifactType.Src20,
-        transactionId: transaction.txid,
-        uniqueId: `${DigitalArtifactType.Src20}-${transaction.txid}`,
-        getContent: () => content
-      }
-
-    } catch {
-      return null;
-    }
   }
 }

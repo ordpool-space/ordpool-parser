@@ -1,5 +1,6 @@
 import { DigitalArtifact } from "./digital-artifact";
 import { parseProtocolJson } from "./parsed-protocol";
+import { SRC20_TICK_CHARSET } from "./src20-tick-charset";
 
 export interface ParsedSrc20 extends DigitalArtifact {
 
@@ -54,28 +55,34 @@ export type Src20Parsed = Src20Deploy | Src20Mint | Src20Transfer;
  */
 export type Src20Flaw =
   | 'missing_ticker'
-  | 'ticker_too_long'      // > 20 chars (DB column limit)
+  | 'ticker_too_long'      // more than 5 characters (src20.py:667)
+  | 'invalid_ticker'       // a character outside TICK_PATTERN_SET (src20.py:667)
   | 'missing_max_supply'   // deploy without max
   | 'missing_mint_limit'   // deploy without lim (required for SRC-20, unlike BRC-20)
   | 'missing_amount'       // mint/transfer without amt
-  | 'invalid_decimals';    // dec not an integer in 0-18
+  | 'invalid_decimals';    // dec not digits only, or not in 0-18 (src20.py:31, :85)
 
 const SRC20_OPS = ['deploy', 'mint', 'transfer'] as const;
 
 /**
  * Parses raw SRC-20 JSON content string into a typed object. Liberal -- accepts
- * anything with p:'src-20' and a known op. Let getSrc20Flaws() decide whether
+ * anything with p 'src-20' and a known op, both compared ignoring case as the
+ * reference does (`p` lowercased, src20.py:660; `op` uppercased, :105-106,
+ * :458-479); `op` comes back lowercased. Let getSrc20Flaws() decide whether
  * the content is actually usable.
  */
 export function parseSrc20Content(content: string): Src20Parsed | null {
-  return parseProtocolJson<Src20Parsed>(content, 'src-20', SRC20_OPS);
+  return parseProtocolJson<Src20Parsed>(content, 'src-20', SRC20_OPS, true);
 }
 
-// Canonical numeric regex from stampchain-io/btc_stamps
-// (indexer/src/index_core/src20.py:29). Matches what their indexer accepts
-// for `amt`, `max`, `lim`: digits, optional decimal point + more digits.
-// No minus sign, no scientific notation, no garbage. Empty string fails.
+// Numeric regex for `amt`, `max`, `lim`. stampchain's NUMERIC_REGEX is
+// `^[0-9]*(\.[0-9]*)?$` (src20.py:30), which also matches the empty string and
+// a leading dot; ours requires a digit first. Recorded as a deliberate
+// deviation (SRC20-01): the empty string is a missing value for us.
 const SRC20_NUMERIC_REGEX = /^[0-9]+(\.[0-9]*)?$/;
+
+// `DECIMAL_REGEX` (src20.py:31): `dec` is digits only.
+const SRC20_DECIMAL_REGEX = /^[0-9]+$/;
 
 // uint64 maximum (2^64 - 1). Canonical rejects values outside [0, uint64_max]
 // per index_core/src20.py:721.
@@ -138,11 +145,18 @@ function isCanonicalSrc20Numeric(v: unknown): boolean {
 export function getSrc20Flaws(parsed: Src20Parsed): Src20Flaw[] {
   const flaws: Src20Flaw[] = [];
 
-  // tick is required for all operations
+  // tick is required for all operations: at most 5 characters (code points,
+  // as Python's len counts them), each in TICK_PATTERN_SET (src20.py:667)
   if (!parsed.tick || typeof parsed.tick !== 'string' || parsed.tick.trim() === '') {
     flaws.push('missing_ticker');
-  } else if (parsed.tick.length > 20) {
-    flaws.push('ticker_too_long');
+  } else {
+    const tickChars = [...parsed.tick];
+    if (tickChars.length > 5) {
+      flaws.push('ticker_too_long');
+    }
+    if (!tickChars.every(char => SRC20_TICK_CHARSET.has(char))) {
+      flaws.push('invalid_ticker');
+    }
   }
 
   if (parsed.op === 'deploy') {
@@ -158,10 +172,11 @@ export function getSrc20Flaws(parsed: Src20Parsed): Src20Flaw[] {
     }
 
     // dec is optional; empty string / null / undefined => spec default of 18.
-    // When specified, must be an integer in [0, 18].
+    // When specified: `DECIMAL_REGEX.match(str(value)) and 0 <= int(value) <= 18`
+    // (src20.py:84-86), so "8.0", " 8" and "1e1" are invalid.
     if (deploy.dec !== undefined && deploy.dec !== null && deploy.dec !== '') {
-      const dec = Number(deploy.dec);
-      if (isNaN(dec) || dec < 0 || dec > 18 || !Number.isInteger(dec)) {
+      const decStr = String(deploy.dec);
+      if (!SRC20_DECIMAL_REGEX.test(decStr) || Number(decStr) > 18) {
         flaws.push('invalid_decimals');
       }
     }

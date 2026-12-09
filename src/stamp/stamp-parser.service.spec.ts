@@ -44,7 +44,7 @@ const SRC721_TXID = 'b74313d300902c0cdf88dc101fb8f4c9ab7ad89c978edd30ca4ee7987cc
 
 // Real mainnet SRC-20 transfer via OLGA (block 866,000)
 // Raw P2WSH data: [length=63] stamp:{"p":"src-20","op":"transfer","tick":"mbtc","amt":150100}
-// This exercises the stamp: prefix stripping code path in extractOlgaData()
+// This exercises the stamp: prefix stripping code path in extractSrcOlgaData()
 const SRC20_OLGA_TXID = '04460b129b970e53de19860f52a276358b5fe7dffc2bb25f7d35cefa62a1755e';
 
 // Stamp #1222271 -- JPEG photo, 68 P2WSH outputs, 2162 bytes
@@ -52,7 +52,7 @@ const SRC20_OLGA_TXID = '04460b129b970e53de19860f52a276358b5fe7dffc2bb25f7d35cef
 const STAMP_JPEG_TXID = 'd88d5e4e1adfdc23117b52f35641ef5918812cf32ec3dcec54faa6d2d4dcae2e';
 
 // Stamp #1061571 -- WebP image, 492 P2WSH outputs, 15734 bytes
-// Block 897,731 -- exercises the bug-fixed zero-stripping path (WebP ends with 0x00 bytes)
+// Block 897,731 -- the WebP ends with 0x00 bytes, which the issuance path keeps (no zero-stripping)
 const STAMP_WEBP_TXID = '2825437c2d6cf4250eca8b7bbc487107cc0ee4dfcd765a2dcf33ce31c7db2f45';
 
 // Stamp #1175067 -- gzip-compressed content, 61 P2WSH outputs, 1921 bytes

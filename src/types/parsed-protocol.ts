@@ -10,11 +10,16 @@
  *
  * Liberal parsing: callers run their own getXxxFlaws() afterwards to enforce
  * per-protocol field rules.
+ *
+ * `caseInsensitive`: compare `p` and `op` ignoring case and return the object
+ * with `op` lowercased, for protocols whose reference indexer upper- or
+ * lowercases both before comparing (the Stamps family). BRC-20 stays exact.
  */
 export function parseProtocolJson<T>(
   content: string,
   protocolId: string,
   allowedOps: readonly string[],
+  caseInsensitive = false,
 ): T | null {
   if (typeof content !== 'string' || !content) {
     return null;
@@ -27,6 +32,14 @@ export function parseProtocolJson<T>(
     }
 
     const parsed = JSON.parse(trimmed);
+    if (caseInsensitive) {
+      if (typeof parsed?.p !== 'string' || parsed.p.toLowerCase() !== protocolId) {
+        return null;
+      }
+      const op = typeof parsed.op === 'string' ? parsed.op.toLowerCase() : undefined;
+      return op !== undefined && allowedOps.includes(op) ? { ...parsed, op } as T : null;
+    }
+
     if (parsed?.p !== protocolId) {
       return null;
     }

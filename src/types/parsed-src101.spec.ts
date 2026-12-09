@@ -52,32 +52,40 @@ describe('getSrc101Flaws', () => {
 
   // -- Valid cases --
 
-  it('should return no flaws for a valid deploy with name + root', () => {
-    const deploy: Src101Parsed = { p: 'src-101', op: 'deploy', name: 'BitNameService', root: 'btc' };
-    expect(getSrc101Flaws(deploy)).toEqual([]);
+  // Key sets per op as `check_src101_inputs` requires them (src101.py:1053-1074).
+
+  it('should return no flaws for a valid deploy with name + root and the full deploy key set', () => {
+    const deploy = {
+      p: 'src-101', op: 'deploy', name: 'BitNameService', root: 'btc', lim: '10', owner: 'bc1q...', rec: [],
+      tick: 'bitname', pri: {}, desc: 'd', mintstart: '0', mintend: '18446744073709551615', wla: '', imglp: '', imgf: '', idua: '999',
+    } as Src101Parsed;
+    expect(getSrc101Flaws(deploy, undefined)).toEqual([]);
   });
 
   it('should return no flaws for a valid mint', () => {
-    const mint: Src101Parsed = {
+    const mint = {
       p: 'src-101',
       op: 'mint',
       hash: 'abc123',
+      toaddress: 'bc1q...',
       tokenid: ['dGVzdA=='],
-      coef: 100,
       dua: 1,
-    };
-    expect(getSrc101Flaws(mint)).toEqual([]);
+      prim: 'true',
+      sig: '',
+      coef: 100,
+    } as Src101Parsed;
+    expect(getSrc101Flaws(mint, undefined)).toEqual([]);
   });
 
   it('should return no flaws for a valid transfer', () => {
-    const transfer: Src101Parsed = {
+    const transfer = {
       p: 'src-101',
       op: 'transfer',
       hash: 'abc123',
       tokenid: ['dGVzdA=='],
-      destination: 'bc1q...',
-    };
-    expect(getSrc101Flaws(transfer)).toEqual([]);
+      toaddress: 'bc1q...',
+    } as Src101Parsed;
+    expect(getSrc101Flaws(transfer, undefined)).toEqual([]);
   });
 
   it('should return no flaws for a valid renew', () => {
@@ -88,69 +96,69 @@ describe('getSrc101Flaws', () => {
       tokenid: ['dGVzdA=='],
       dua: 1,
     };
-    expect(getSrc101Flaws(renew)).toEqual([]);
+    expect(getSrc101Flaws(renew, undefined)).toEqual([]);
   });
 
   // -- missing_name (deploy only) --
 
   it('should detect deploy without name', () => {
     const deploy = { p: 'src-101', op: 'deploy', root: 'btc' } as Src101Parsed;
-    expect(getSrc101Flaws(deploy)).toContain('missing_name');
+    expect(getSrc101Flaws(deploy, undefined)).toContain('missing_name');
   });
 
   it('should detect deploy with empty name', () => {
     const deploy = { p: 'src-101', op: 'deploy', name: '  ', root: 'btc' } as Src101Parsed;
-    expect(getSrc101Flaws(deploy)).toContain('missing_name');
+    expect(getSrc101Flaws(deploy, undefined)).toContain('missing_name');
   });
 
   // -- missing_root (deploy only) --
 
   it('should detect deploy without root', () => {
     const deploy = { p: 'src-101', op: 'deploy', name: 'Test' } as Src101Parsed;
-    expect(getSrc101Flaws(deploy)).toContain('missing_root');
+    expect(getSrc101Flaws(deploy, undefined)).toContain('missing_root');
   });
 
   // -- missing_hash (non-deploy ops) --
 
   it('should detect mint without hash', () => {
     const mint = { p: 'src-101', op: 'mint', tokenid: ['t'] } as Src101Mint;
-    expect(getSrc101Flaws(mint)).toContain('missing_hash');
+    expect(getSrc101Flaws(mint, undefined)).toContain('missing_hash');
   });
 
   it('should detect transfer without hash', () => {
     const transfer = { p: 'src-101', op: 'transfer', tokenid: ['t'] } as Src101Parsed;
-    expect(getSrc101Flaws(transfer)).toContain('missing_hash');
+    expect(getSrc101Flaws(transfer, undefined)).toContain('missing_hash');
   });
 
   // -- missing_tokenid (non-deploy ops) --
 
   it('should detect mint without tokenid', () => {
     const mint = { p: 'src-101', op: 'mint', hash: 'abc' } as Src101Mint;
-    expect(getSrc101Flaws(mint)).toContain('missing_tokenid');
+    expect(getSrc101Flaws(mint, undefined)).toContain('missing_tokenid');
   });
 
   it('should detect mint with empty tokenid array', () => {
     const mint = { p: 'src-101', op: 'mint', hash: 'abc', tokenid: [] } as Src101Mint;
-    expect(getSrc101Flaws(mint)).toContain('missing_tokenid');
+    expect(getSrc101Flaws(mint, undefined)).toContain('missing_tokenid');
   });
 
   it('should detect mint with non-array tokenid', () => {
     const mint = { p: 'src-101', op: 'mint', hash: 'abc', tokenid: 'not-an-array' } as unknown as Src101Mint;
-    expect(getSrc101Flaws(mint)).toContain('missing_tokenid');
+    expect(getSrc101Flaws(mint, undefined)).toContain('missing_tokenid');
   });
 
   // -- Multiple flaws --
 
   it('should detect multiple flaws on a malformed deploy', () => {
     const deploy = { p: 'src-101', op: 'deploy' } as Src101Parsed;
-    const flaws = getSrc101Flaws(deploy);
+    const flaws = getSrc101Flaws(deploy, undefined);
     expect(flaws).toContain('missing_name');
     expect(flaws).toContain('missing_root');
   });
 
   it('should detect multiple flaws on a malformed mint', () => {
     const mint = { p: 'src-101', op: 'mint' } as Src101Mint;
-    const flaws = getSrc101Flaws(mint);
+    const flaws = getSrc101Flaws(mint, undefined);
     expect(flaws).toContain('missing_hash');
     expect(flaws).toContain('missing_tokenid');
   });
