@@ -72,23 +72,47 @@ export function decodeProtostoneU128Stream(values: bigint[]): u128[] {
 }
 
 /**
+ * Alkanes genesis: `GENESIS_BLOCK: u64 = 880_000` and
+ * `is_active(height) = height >= GENESIS_BLOCK` (kungfuflex/alkanes-rs
+ * src/network.rs:295, :386-387). Before it no alkanes indexer reads a
+ * protostone.
+ */
+export const ALKANES_GENESIS_HEIGHT = 880_000;
+
+/**
+ * True when alkanes are active at `blockHeight`. `undefined` / `null` mean an
+ * unconfirmed tx, which confirms above every activation height.
+ */
+export function isAlkanesActive(blockHeight: number | undefined | null): boolean {
+  if (blockHeight === undefined || blockHeight === null) {
+    return true;
+  }
+  return blockHeight >= ALKANES_GENESIS_HEIGHT;
+}
+
+/**
  * Walk a decoded protostone stream as `(protocol_tag, length, ...length payload)`
- * tuples. Yields each protostone; a `tag` of 0 (trailing zero padding from the
- * outer split_bytes packing) terminates iteration.
+ * tuples, as `Protostone::decipher` does (protostone.rs:301-330). A `tag` of 0
+ * (trailing zero padding from the outer split_bytes packing), or a tag without
+ * a length, ends the list and keeps what was read. A protostone whose payload
+ * runs past the end of the stream is an error for the WHOLE list upstream
+ * (`take_n(..).ok_or("")...` "less values than expected", propagated with
+ * `?`), so then nothing is yielded at all.
  *
  * This is structural-only -- we don't decode the inner payload (edicts,
  * message bytes, refund pointer, etc.). The payload slice is handed back
  * to callers that want to interpret it.
  */
 export function* walkProtostones(stream: u128[]): Generator<{ tag: bigint; payload: u128[] }> {
+  const protostones: { tag: bigint; payload: u128[] }[] = [];
   let i = 0;
   while (i < stream.length) {
     const tag = stream[i];
     if (tag === 0n) {
-      return;
+      break;
     }
     if (i + 1 >= stream.length) {
-      return;
+      break;
     }
     const length = stream[i + 1];
     const start = i + 2;
@@ -96,9 +120,10 @@ export function* walkProtostones(stream: u128[]): Generator<{ tag: bigint; paylo
     if (end > stream.length) {
       return;
     }
-    yield { tag, payload: stream.slice(start, end) };
+    protostones.push({ tag, payload: stream.slice(start, end) });
     i = end;
   }
+  yield* protostones;
 }
 
 /**

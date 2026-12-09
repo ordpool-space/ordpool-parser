@@ -1,9 +1,10 @@
 import { RunestoneSpec } from '../rune';
 import { RuneParserService } from '../rune/rune-parser.service';
-import { hasAlkanesProtostone } from './alkanes-parser.service.helper';
+import { hasAlkanesProtostone, isAlkanesActive } from './alkanes-parser.service.helper';
 
 export interface AlkanesTx {
   txid: string;
+  status?: { block_height?: number };
   vout: {
     scriptpubkey: string;
     scriptpubkey_type: string;
@@ -25,9 +26,13 @@ export class AlkanesParserService {
   /**
    * True iff the tx is a Runestone with at least one alkanes-tagged
    * (protocol_tag = 1) Protostone in tag PROTOCOL (16383). Returns false
-   * for non-Runestone txs, cenotaphs, and Runestones without a protostone.
+   * for non-Runestone txs, cenotaphs, Runestones without a protostone, and
+   * confirmed txs below the alkanes genesis height 880000.
    */
   static hasAlkanes(tx: AlkanesTx): boolean {
+    if (!isAlkanesActive(tx.status?.block_height)) {
+      return false;
+    }
     const parsed = RuneParserService.parse(tx);
     if (parsed === null || parsed.runestone === null) {
       return false;

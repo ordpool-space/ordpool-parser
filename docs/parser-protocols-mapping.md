@@ -74,6 +74,11 @@ Rows whose code lives in the ordpool backend (OTS calendar API and poller, the B
 
 | ID | Source (citation) | Value | Our code | Variants | Status | Ref | Test |
 |---|---|---|---|---|---|---|---|
+| ALK-05 | `Protostone::decipher`: a `take_n` shortfall is "less values than expected", propagated with `?`, so the whole list errors; protocol tag 0 or a missing length ends the list (protostone.rs:301-330) | `malformed tail drops the whole list` | `walkProtostones` collects the list and yields nothing when a payload runs past the stream; tag 0 or a tag without length ends it (src/alkanes/alkanes-parser.service.helper.ts) | all | match | B-58 | `src/mapping/parser-protocols/alkanes.contract.spec.ts` |
+| ALK-06 | refund, pointer and from read as `v[0] as u32`; burn as u128 (protostone.rs:271-274) | `as u32` | `takeU32` returns no value above u32, the field is `null` (src/alkanes/protostone.ts) | all | deliberate | D-25 | `src/mapping/parser-protocols/alkanes.contract.spec.ts` |
+| ALK-07 | edicts from the body in chunks of 4, a remainder or id overflow errors and `.ok()` gives no edicts (protostone.rs:61-83, :276-281) | `chunks of 4, else none` | `decodeEdicts`: chunks of 4, otherwise `[]`; id overflow not checked (src/alkanes/protostone.ts) | all | deliberate | D-25 | `src/mapping/parser-protocols/alkanes.contract.spec.ts` |
+| ALK-08 | `Cellpack`: target from the first two values, every further value is an input (cellpack.rs:66-86) | `inputs as written` | `decodeCellpack` strips trailing zero inputs, the zero padding of the 15-byte packing (src/alkanes/protostone.ts) | all | deliberate | D-25 | `src/mapping/parser-protocols/alkanes.contract.spec.ts` |
+| ALK-10 | `GENESIS_BLOCK: u64 = 880_000`, `is_active(height) = height >= GENESIS_BLOCK` (src/network.rs:295, :386-387); README.md:11 | `880000` | `ALKANES_GENESIS_HEIGHT`, `isAlkanesActive` in `AlkanesParserService.hasAlkanes` and the analyser's `ordpool_alkanes` flag; unconfirmed counts as active (src/alkanes/alkanes-parser.service.helper.ts) | mainnet | match | B-58 | `src/mapping/parser-protocols/alkanes.contract.spec.ts` |
 
 ## Labitbu
 

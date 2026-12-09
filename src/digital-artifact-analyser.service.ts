@@ -1,4 +1,4 @@
-import { hasAlkanesProtostone } from './alkanes/alkanes-parser.service.helper';
+import { hasAlkanesProtostone, isAlkanesActive } from './alkanes/alkanes-parser.service.helper';
 import { AtomicalParserService } from './atomical/atomical-parser.service';
 import { Cat21ParserService } from './cat21/cat21-parser.service';
 import { convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, constructCat21Mint, parseJsonObject } from './digital-artifact-analyser.service.helper';
@@ -289,7 +289,7 @@ export class DigitalArtifactAnalyserService {
         // future bug in any parser path must not lose the rest of the block.
         let analysed: AnalyseResult;
         try {
-          analysed = await DigitalArtifactAnalyserService.analyse(artifact);
+          analysed = await DigitalArtifactAnalyserService.analyse(artifact, tx.status?.block_height);
         } catch (error) {
           options?.onArtifactError?.({
             txid: tx.txid,
@@ -638,9 +638,13 @@ export class DigitalArtifactAnalyserService {
    * alongside flags so that callers don't need to re-parse the same content.
    *
    * @param artifact - The digital artifact to analyze.
+   * @param blockHeight - Height of the block holding the transaction, for the
+   *   protocols whose reference indexer starts at an activation height
+   *   (Alkanes). Omitted for an unconfirmed transaction, which confirms above
+   *   every activation height.
    * @returns Flags + parsed data for the artifact.
    */
-  static async analyse(artifact: DigitalArtifact): Promise<AnalyseResult> {
+  static async analyse(artifact: DigitalArtifact, blockHeight?: number): Promise<AnalyseResult> {
 
     let flags: bigint = BigInt(0);
     let brc20: BrC20Parsed | undefined;
@@ -839,8 +843,8 @@ export class DigitalArtifactAnalyserService {
             flags |= OrdpoolTransactionFlags.ordpool_rune_mint;
           }
           // Alkanes piggybacks on Runestones via tag PROTOCOL (16383),
-          // carrying a Protostone with protocol_tag = 1.
-          if (hasAlkanesProtostone(runestone.runestone.protocol)) {
+          // carrying a Protostone with protocol_tag = 1, from genesis 880000.
+          if (isAlkanesActive(blockHeight) && hasAlkanesProtostone(runestone.runestone.protocol)) {
             flags |= OrdpoolTransactionFlags.ordpool_alkanes;
           }
         }
@@ -934,7 +938,7 @@ export class DigitalArtifactAnalyserService {
     for (const artifact of artifacts) {
       artifactIndex++;
       try {
-        const { flags: ordpoolFlags } = await DigitalArtifactAnalyserService.analyse(artifact);
+        const { flags: ordpoolFlags } = await DigitalArtifactAnalyserService.analyse(artifact, tx.status?.block_height);
         txOrdpoolFlags |= ordpoolFlags;
       } catch (error) {
         options?.onArtifactError?.({
