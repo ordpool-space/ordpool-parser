@@ -1,4 +1,5 @@
 import { DigitalArtifact } from './digital-artifact';
+import { StampClassification } from '../stamp/stamp-classification';
 
 /**
  * A Stamp -- NFT image stored on Bitcoin L1.
@@ -16,9 +17,38 @@ import { DigitalArtifact } from './digital-artifact';
 export interface ParsedStamp extends DigitalArtifact {
 
   /**
-   * The detected MIME type (e.g., 'image/png', 'image/gif', 'image/svg+xml', 'text/html').
+   * The MIME type stampchain records (`stamp_mimetype`, e.g. 'image/png',
+   * 'image/svg+xml', 'text/html', 'text/plain'), detected as stampchain does
+   * (src/stamp/stamp-mime.ts). 'application/octet-stream' for a BMN file,
+   * where stampchain records none.
    */
   contentType: string;
+
+  /**
+   * The file suffix stampchain derives from the MIME type (`file_suffix`):
+   * the MIME subtype, 'svg' for SVG, 'js' for JavaScript, 'bmn' for a BMN
+   * file, 'json' for JSON. A suffix in INVALID_BTC_STAMP_SUFFIX makes the
+   * stamp cursed.
+   */
+  fileSuffix: string;
+
+  /**
+   * The Counterparty asset of the issuance (`cpid`): `A<id>` for a numeric
+   * asset, the base-26 name for a named one. Null when the issuance's asset
+   * id is out of range, which makes the issuance invalid.
+   */
+  cpid: string | null;
+
+  /**
+   * How stampchain numbers this stamp, decided from the transaction alone:
+   * 'stamp', 'cursed' or 'posh' (cursed on a named asset). Null when the
+   * parser cannot decide it (no valid cpid, or a zlib payload).
+   *
+   * Index state is not considered: whether Counterparty accepted the
+   * issuance, a reissue of an asset that already carries a stamp (stampchain
+   * drops it), and the subasset name of a numeric asset.
+   */
+  classification: StampClassification | null;
 
   /**
    * The raw file bytes.

@@ -7,7 +7,10 @@ import { ParsedSrc721 } from '../types/parsed-src721';
 import { ParsedSrc101 } from '../types/parsed-src101';
 import { ParsedStamp } from '../types/parsed-stamp';
 import { CounterpartyParserService } from '../counterparty/counterparty-parser.service';
-import { decryptStampMultisig, detectMimeType, extractCpIssuanceOlgaData, extractSrcOlgaData, isActiveAt, STAMP_HEIGHTS } from './stamp-parser.service.helper';
+import { ParsedCounterparty } from '../types/parsed-counterparty';
+import { decryptStampMultisig, extractCpIssuanceOlgaData, extractSrcOlgaData, isActiveAt, STAMP_HEIGHTS } from './stamp-parser.service.helper';
+import { classifyStamp, counterpartyAssetName, decodeIssuanceAssetId } from './stamp-classification';
+import { detectStampFileType, pythonJsonLoads, pythonStrip, pythonUtf8Decode, StampFileType } from './stamp-mime';
 
 /**
  * Unified parser for the Bitcoin Stamps ecosystem, following the reference
@@ -25,10 +28,15 @@ import { decryptStampMultisig, detectMimeType, extractCpIssuanceOlgaData, extrac
  *    when no such P2WSH output exists, via ARC4 multisig with a key burn.
  *    Anything else in these paths is not a stamp.
  *
- * The parser decodes what the transaction says. Whether the issuance itself
- * is valid in the Counterparty ledger, and cursed/POSH numbering, are index
- * state and not decided here.
+ * File stamps carry stampchain's MIME type, file suffix and cursed/POSH
+ * classification, decided from the transaction (src/stamp/stamp-mime.ts,
+ * src/stamp/stamp-classification.ts). Whether the issuance itself is valid in
+ * the Counterparty ledger, reissues and subasset names are index state and
+ * not decided here.
  */
+/** `SUPPORTED_SUB_PROTOCOLS` (config.py:451). */
+const SUPPORTED_SUB_PROTOCOLS = ['SRC-721', 'SRC-20', 'SRC-101'];
+
 export class StampParserService {
 
   /** Both SRC paths (OLGA and ARC4 multisig) imply a key burn. */
@@ -52,7 +60,8 @@ export class StampParserService {
     try {
       const blockHeight = transaction.status?.block_height;
 
-      if (StampParserService.isCounterpartyStampIssuance(transaction)) {
+      const issuance = StampParserService.counterpartyStampIssuance(transaction);
+      if (issuance) {
         if (!isActiveAt(blockHeight, STAMP_HEIGHTS.CP_P2WSH_FEAT_BLOCK_START)) {
           return null;
         }
@@ -60,11 +69,9 @@ export class StampParserService {
         if (!olgaFile) {
           return null;
         }
-        const mimeType = detectMimeType(olgaFile.data);
-        if (mimeType === 'application/json') {
-          return StampParserService.parseJsonStamp(transaction.txid, olgaFile.data, blockHeight, olgaFile.keyburn);
-        }
-        return StampParserService.createStamp(transaction.txid, olgaFile.data, mimeType ?? 'application/octet-stream');
+        const assetId = decodeIssuanceAssetId(issuance.getMessageData(), issuance.messageTypeId, blockHeight);
+        const cpid = assetId === null ? null : counterpartyAssetName(assetId);
+        return StampParserService.parseIssuanceFile(transaction.txid, olgaFile, blockHeight, cpid);
       }
 
       // OLGA (P2WSH) SRC data. When such outputs exist the multisig path is
@@ -93,23 +100,23 @@ export class StampParserService {
   }
 
   /**
-   * A Counterparty issuance (asset or subasset) whose message holds `stamp:`,
+   * The Counterparty issuance (asset or subasset) whose message holds `stamp:`,
    * case-insensitive: stampchain only treats issuances whose description
    * contains `stamp:` as stamp issuances (fetch_utils.py
    * `parse_issuance_from_transaction`). The description is the tail of the
    * issuance message, so the message bytes are searched.
    */
-  private static isCounterpartyStampIssuance(transaction: Parameters<typeof CounterpartyParserService.parse>[0]): boolean {
+  private static counterpartyStampIssuance(transaction: Parameters<typeof CounterpartyParserService.parse>[0]): ParsedCounterparty | null {
     const counterparty = CounterpartyParserService.parse(transaction);
     if (!counterparty || (counterparty.messageType !== 'issuance' && counterparty.messageType !== 'issuance_subasset')) {
-      return false;
+      return null;
     }
     const message = counterparty.getMessageData();
     let text = '';
     for (let i = 0; i < message.length; i++) {
       text += String.fromCharCode(message[i]);
     }
-    return text.toLowerCase().includes('stamp:');
+    return text.toLowerCase().includes('stamp:') ? counterparty : null;
   }
 
   /**
@@ -180,27 +187,64 @@ export class StampParserService {
   }
 
   /**
-   * Parses the JSON file of a Counterparty stamp issuance. Tries protocol
-   * routing first, falls back to a Stamp artifact if the JSON isn't a known
-   * protocol.
+   * Reads the OLGA file of a Counterparty stamp issuance as
+   * StampData.check_decoded_data_fetch_ident_mime does (models.py:441-499,
+   * b6366fd):
+   * - valid UTF-8 that is a JSON object or array once stripped
+   *   (`is_valid_json_object_or_array`) is read as JSON
+   *   (`decode_and_reformat_src_string`, :330-349): an SRC protocol in `p`
+   *   routes to SRC-721 or SRC-101 where the per-protocol rules allow it, and
+   *   any other JSON object is a stamp with an unknown ident;
+   * - everything else is a file stamp typed by `update_file_suffix_and_mime_type`.
+   *
+   * The JSON branch raises in stampchain for content `json.loads` rejects
+   * unstripped (a ValueError, which stamp.py:48 turns into "no stamp"), for a
+   * JSON array (`.items()` on a list) and for a `p` that is truthy but not a
+   * string (`.upper()`); each of these is no stamp here.
    */
-  private static parseJsonStamp(
+  private static parseIssuanceFile(
     txid: string,
-    fileData: Uint8Array,
+    olgaFile: { data: Uint8Array, keyburn: boolean },
     blockHeight: number | undefined,
-    keyburn: boolean
-  ): ParsedSrc20 | ParsedSrc721 | ParsedSrc101 | ParsedStamp {
+    cpid: string | null
+  ): ParsedSrc20 | ParsedSrc721 | ParsedSrc101 | ParsedStamp | null {
 
-    const text = new TextDecoder().decode(fileData);
-
-    // Try protocol routing (SRC-20, SRC-721, SRC-101)
-    const routed = StampParserService.routeByProtocol(txid, text, blockHeight, { counterpartyIssuance: true, keyburn });
-    if (routed) {
-      return routed;
+    const text = pythonUtf8Decode(olgaFile.data);
+    if (text !== null && StampParserService.isValidJsonObjectOrArray(text)) {
+      const loaded = pythonJsonLoads(text);
+      if (!loaded.ok || Array.isArray(loaded.value) || typeof loaded.value !== 'object' || loaded.value === null) {
+        return null;
+      }
+      // Keys are lowercased, a later key wins (models.py:338).
+      let protocol: unknown = undefined;
+      for (const [key, value] of Object.entries(loaded.value as Record<string, unknown>)) {
+        if (key.toLowerCase() === 'p') {
+          protocol = value;
+        }
+      }
+      if (protocol && typeof protocol !== 'string') {
+        return null;
+      }
+      const jsonType: StampFileType = { mimeType: 'application/json', fileSuffix: 'json' };
+      if (typeof protocol === 'string' && protocol && SUPPORTED_SUB_PROTOCOLS.includes(protocol.toUpperCase())) {
+        const routed = StampParserService.routeByProtocol(txid, new TextDecoder().decode(olgaFile.data), blockHeight, { counterpartyIssuance: true, keyburn: olgaFile.keyburn });
+        return routed ?? StampParserService.createStamp(txid, olgaFile.data, jsonType, cpid, true);
+      }
+      return StampParserService.createStamp(txid, olgaFile.data, jsonType, cpid, false);
     }
 
-    // JSON but not a known stamp protocol (or invalid JSON) -- treat as Stamp
-    return StampParserService.createStamp(txid, fileData, 'application/json');
+    return StampParserService.createStamp(txid, olgaFile.data, detectStampFileType(olgaFile.data, blockHeight), cpid, true);
+  }
+
+  /**
+   * `is_valid_json_object_or_array` (models.py:142-150): stripped of Python
+   * whitespace, `{...}` or `[...]` that Python's `json.loads` accepts.
+   */
+  private static isValidJsonObjectOrArray(text: string): boolean {
+    const stripped = pythonStrip(text);
+    const object = stripped.startsWith('{') && stripped.endsWith('}');
+    const array = stripped.startsWith('[') && stripped.endsWith(']');
+    return (object || array) && pythonJsonLoads(stripped).ok;
   }
 
   /**
@@ -219,16 +263,26 @@ export class StampParserService {
     };
   }
 
+  /**
+   * A stamp artifact. `identKnown` is stampchain's `ident != "UNKNOWN"`: true
+   * for a file and for SRC JSON, false for any other JSON object.
+   */
   private static createStamp(
     txid: string,
     fileData: Uint8Array,
-    contentType: string
+    fileType: StampFileType,
+    cpid: string | null,
+    identKnown: boolean
   ): ParsedStamp {
+    const contentType = fileType.mimeType ?? 'application/octet-stream';
     return {
       type: DigitalArtifactType.Stamp,
       uniqueId: `${DigitalArtifactType.Stamp}-${txid}`,
       transactionId: txid,
       contentType,
+      fileSuffix: fileType.fileSuffix,
+      cpid,
+      classification: cpid === null ? null : classifyStamp(cpid, identKnown, fileType.fileSuffix),
       getDataRaw: () => fileData,
       getContent: () => new TextDecoder().decode(fileData),
       getDataUri: () => bytesToDataUri(fileData, contentType),

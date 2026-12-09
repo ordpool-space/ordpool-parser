@@ -220,10 +220,10 @@ export function extractSrcOlgaData(
 }
 
 /**
- * Detects the MIME type from raw file bytes by checking magic numbers.
- *
- * This is the same approach used by the stampchain indexer
- * (enhanced_mime_detection.py) but simplified for our use case.
+ * Detects the MIME type from raw file bytes by checking magic numbers, or
+ * null when none matches. A general-purpose sniffer for consumers (the
+ * inscribe form types a picked file with it); stamps are typed by
+ * `detectStampFileType` (stamp-mime.ts), which follows stampchain.
  */
 export function detectMimeType(data: Uint8Array): string | null {
   if (data.length < 4) {

@@ -43,6 +43,8 @@ export * from './src20/src20-parser.service.helper';
 export * from './src20/src20-parser.service';
 export * from './stamp/stamp-parser.service.helper';
 export * from './stamp/stamp-parser.service';
+export * from './stamp/stamp-mime';
+export * from './stamp/stamp-classification';
 export * from './types/digital-artifact';
 export * from './types/mempool';
 export * from './types/ordpool-stats';

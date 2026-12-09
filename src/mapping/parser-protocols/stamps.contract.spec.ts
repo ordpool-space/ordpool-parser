@@ -8,6 +8,9 @@ import { getSrc101Flaws, parseSrc101Content } from '../../types/parsed-src101';
 import { getSrc20Flaws, parseSrc20Content } from '../../types/parsed-src20';
 import { parseSrc721Content } from '../../types/parsed-src721';
 import { ParsedStamp } from '../../types/parsed-stamp';
+import { CP_TAPROOT_SUPPORT_BLOCK } from '../../counterparty/counterparty-parser.service.helper';
+import { classifyStamp } from '../../stamp/stamp-classification';
+import { detectStampFileType, INVALID_BTC_STAMP_SUFFIX } from '../../stamp/stamp-mime';
 
 /**
  * Contract tests for section "Stamps and the SRC family" of
@@ -43,6 +46,49 @@ const CP_OLGA_GIF = '9dbdb2ef0f84f8852f1abc3e0f39f6e223ee64ae1452ecceaea9eaf0a9a
 const CP_OLGA_SVG = '085e0ccbf674dfd5934eb635d392250afb4b6ce41ceb1347335f6f0e64c2f7d6';
 /** Counterparty issuance, block 793,069: the stamp is `stamp:<base64>` in the description, no OLGA. */
 const CP_DESCRIPTION_STAMP = 'd90721e3e232f94877d6baac4ee93f8d496895bccbbafb41496389a380783958';
+
+/** Counterparty stamp issuance, OLGA BMN audio file, block 911,729. */
+const CP_OLGA_BMN = 'da9f7bc49861d4ab6e0933f539538963ada17c88440048519bf015305c38989d';
+/** Counterparty stamp issuance, OLGA gzip, block 906,705. */
+const CP_OLGA_GZIP = '9660860095ba470a9622b41ad7b594cb53dce5ade3c79cd2b226b27619bcd40a';
+/** Counterparty stamp issuance on the named asset PROOFOFLOVE, OLGA SVG, block 928,438 (POSH -1830). */
+const CP_OLGA_POSH_SVG = '0925670b646daafc59d503ae6b1799fe7b46d9ee076ca5b0b4d0d65110ed538d';
+/** Counterparty stamp issuance, OLGA SRC-101 JSON padded with NULs, block 882,410 (cursed -1810). */
+const CP_OLGA_SRC101_PADDED = '7307e0155adcc14e76478db62fc88a48e67ba89f9cdeb04acb729e6793582430';
+
+/** Every Counterparty OLGA stamp issuance among the fixtures, in a fixed order. */
+const CP_OLGA_STAMPS = [
+  CP_OLGA_SVG,
+  '2825437c2d6cf4250eca8b7bbc487107cc0ee4dfcd765a2dcf33ce31c7db2f45', // webp, stamp 1061571
+  '3dfc964777a27da2b93eddbe5a5da06923a1e1c7a80a386e884187dfb88877ff', // html, stamp 1422105
+  '516e62beeffb26fb37f8e95e809274e5bbde76eb75a28357f6bbcd4eedbfe8ca', // png, stamp 1383565
+  CP_OLGA_GZIP,
+  CP_OLGA_GIF,
+  'd88d5e4e1adfdc23117b52f35641ef5918812cf32ec3dcec54faa6d2d4dcae2e', // jpeg, stamp 1222271
+  CP_OLGA_BMN,
+  CP_OLGA_POSH_SVG,
+  'dbe6d6d6446fffc3201f5f91d3a29931fa76a746dda6016f886ed20449913785', // BLUEBEAM html, POSH -1833
+  'd249abc338e16ab1283b8a2fa779bffb76a7af3e93870aee331b66160bd85c74', // CSS text, cursed -1842
+  '6a1dc6820cf76db082ee16e28b2d39dd977fd80e9e3f5950e6569c5f78da1c34', // JavaScript, cursed -1844
+  CP_OLGA_SRC101_PADDED,
+  'c4781364708ae4ea438a4ce61c21282d5a9650ac50c0053735f40f4484c1373f', // binary, cursed -1799
+];
+
+function parsedStamps(): Array<[string, ParsedStamp]> {
+  return CP_OLGA_STAMPS.map(txid => [txid.slice(0, 8), StampParserService.parse(readTransaction(txid)) as ParsedStamp]);
+}
+
+function stampFileTypes(): Array<[string, string, string]> {
+  return parsedStamps().map(([id, stamp]) => [id, stamp.contentType, stamp.fileSuffix]);
+}
+
+function stampClassifications(): Array<[string, string | null]> {
+  return parsedStamps().map(([id, stamp]) => [id, stamp.classification]);
+}
+
+function stampCpids(): Array<[string, string | null]> {
+  return parsedStamps().map(([id, stamp]) => [id, stamp.cpid]);
+}
 
 function atHeight<T extends { status?: object }>(tx: T, blockHeight: number): T {
   return { ...tx, status: { ...tx.status, confirmed: true, block_height: blockHeight } };
@@ -165,6 +211,112 @@ describe('stamps mapping contracts', () => {
     // ARC4 decrypts this issuance to a CNTRPRTY message that holds `stamp:` further in
     expect(Src20ParserService.parse(readTransaction(CP_DESCRIPTION_STAMP))).toBeNull();
     expect(StampParserService.parse(readTransaction(CP_DESCRIPTION_STAMP))).toBeNull();
+  });
+
+  it('STAMP-14: a stamp file gets the MIME type and suffix of update_file_suffix_and_mime_type', () => {
+    // Expected values are what stamp_mime.classify and is_legitimate_html at
+    // b6366fd return for each payload (run under Python), plus is_javascript.
+    expect(stampFileTypes()).toEqual([
+      ['085e0ccb', 'image/svg+xml', 'svg'],
+      ['2825437c', 'image/webp', 'webp'],
+      ['3dfc9647', 'text/html', 'html'],
+      ['516e62be', 'image/png', 'png'],
+      ['96608600', 'application/gzip', 'gzip'],
+      ['9dbdb2ef', 'image/gif', 'gif'],
+      ['d88d5e4e', 'image/jpeg', 'jpeg'],
+      ['da9f7bc4', 'application/octet-stream', 'bmn'],
+      ['0925670b', 'image/svg+xml', 'svg'],
+      ['dbe6d6d6', 'text/html', 'html'],
+      ['d249abc3', 'text/plain', 'plain'],
+      ['6a1dc682', 'application/javascript', 'js'],
+      // JSON followed by NUL padding: not JSON for json.loads and binary for
+      // the classifier. stampchain's table shows application/json, written by
+      // libmagic before stamp_mime.py; both are cursed suffixes.
+      ['7307e015', 'application/octet-stream', 'octet-stream'],
+      ['c4781364', 'application/octet-stream', 'octet-stream'],
+    ]);
+  });
+
+  it('STAMP-15: a payload starting `BMN` is a BMN file above block 815,130, with no MIME type', () => {
+    const bmn = StampParserService.parse(readTransaction(CP_OLGA_BMN)) as ParsedStamp;
+    expect(bmn.fileSuffix).toBe('bmn');
+    expect(bmn.contentType).toBe('application/octet-stream');
+    expect(bmn.classification).toBe('stamp');
+    // The OLGA path starts at 833,000, so the gate itself is shown on the payload
+    const payload = bmn.getDataRaw();
+    expect(detectStampFileType(payload, 815_131).fileSuffix).toBe('bmn');
+    expect(detectStampFileType(payload, 815_130).fileSuffix).toBe('octet-stream');
+  });
+
+  it('STAMP-16: stamp, cursed or POSH by ident, asset and suffix, as stampchain numbers them', () => {
+    // Positive stamp numbers on stampchain.io: 1392451, 1061571, 1422105,
+    // 1383565, 1175067, 1383556, 1222271, 1220118; negative: -1842, -1844,
+    // -1810, -1799 (cursed), -1830, -1833 (POSH)
+    expect(stampClassifications()).toEqual([
+      ['085e0ccb', 'stamp'],
+      ['2825437c', 'stamp'],
+      ['3dfc9647', 'stamp'],
+      ['516e62be', 'stamp'],
+      ['96608600', 'stamp'],
+      ['9dbdb2ef', 'stamp'],
+      ['d88d5e4e', 'stamp'],
+      ['da9f7bc4', 'stamp'],
+      ['0925670b', 'posh'],
+      ['dbe6d6d6', 'posh'],
+      ['d249abc3', 'cursed'],
+      ['6a1dc682', 'cursed'],
+      ['7307e015', 'cursed'],
+      ['c4781364', 'cursed'],
+    ]);
+    expect(INVALID_BTC_STAMP_SUFFIX).toEqual(['plain', 'octet-stream', 'js', 'css', 'x-empty', 'json']);
+  });
+
+  it('STAMP-17: the cpid is the issuance\'s asset name, read as CBOR from block 902,000 and as `>Q` before', () => {
+    // Values as stampchain.io lists them
+    expect(stampCpids()).toEqual([
+      ['085e0ccb', 'A110011001100110011'],          // type 22, CBOR
+      ['2825437c', 'A894002981133793411'],          // type 20 at 897,731, legacy
+      ['3dfc9647', 'A9053731318514377000'],         // type 22, CBOR
+      ['516e62be', 'A197900000000002026'],          // type 20 at 933,540, legacy bytes after 902,000
+      ['96608600', 'A13957936468262593000'],
+      ['9dbdb2ef', 'A974830637701131585'],
+      ['d88d5e4e', 'A213800000000000000'],
+      ['da9f7bc4', 'A1759739891709857804'],
+      ['0925670b', 'PROOFOFLOVE'],                  // named asset, CBOR
+      ['dbe6d6d6', 'BLUEBEAM'],
+      ['d249abc3', 'A14254031724254392000'],
+      ['6a1dc682', 'A15716034302284605000'],
+      ['7307e015', 'A4100303150100060672'],
+      ['c4781364', 'A346770932004173592'],
+    ]);
+    expect(CP_TAPROOT_SUPPORT_BLOCK).toBe(902_000);
+  });
+
+  it('STAMP-18: issuance JSON with an SRC `p` routes by protocol, other content is a file', () => {
+    expect(StampParserService.parse(readTransaction(CP_OLGA_SRC721))?.type).toBe('Src721');
+    // SRC-101 JSON padded with NULs fails `is_valid_json_object_or_array` and is a cursed file
+    const padded = StampParserService.parse(readTransaction(CP_OLGA_SRC101_PADDED)) as ParsedStamp;
+    expect(padded.type).toBe('Stamp');
+    expect(padded.getContent().startsWith('{"p":"SRC-101","op":"MINT"')).toBe(true);
+    expect(padded.fileSuffix).toBe('octet-stream');
+  });
+
+  it('STAMP-19: ledger state is not consulted: issuance validity, reissues, subasset names', () => {
+    // The classification comes from the transaction alone; the same bytes give
+    // the same answer at every height from 866,000 on
+    const svg = readTransaction(CP_OLGA_SVG);
+    expect((StampParserService.parse(svg) as ParsedStamp).classification).toBe('stamp');
+    expect((StampParserService.parse(atHeight(svg, 866_000)) as ParsedStamp).classification).toBe('stamp');
+    expect((StampParserService.parse(readTransaction(CP_OLGA_POSH_SVG)) as ParsedStamp).classification).toBe('posh');
+  });
+
+  it('STAMP-20: zlib payloads are not classified, and detection stays below ENHANCED_MIME_DETECTION for unconfirmed transactions', () => {
+    expect(classifyStamp('A110011001100110011', true, 'zlib')).toBeNull();
+    // From 999,999 stampchain would inflate a gzipped SVG; an unconfirmed
+    // transaction keeps the classifier's answer
+    const gzip = StampParserService.parse(unconfirmed(readTransaction(CP_OLGA_GZIP))) as ParsedStamp;
+    expect(gzip.contentType).toBe('application/gzip');
+    expect(gzip.fileSuffix).toBe('gzip');
   });
 
   it('SRC20-01: numeric values need a leading digit (stampchain also accepts empty and a leading dot)', () => {
