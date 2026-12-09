@@ -47,14 +47,25 @@ export class InscriptionPreviewService {
       }
     }
 
-    // Decode-failure check first. If the body can't be decoded (corrupt
-    // brotli/gzip stream) or would exceed the decompression size limit,
-    // we must NOT continue into the per-content-type preview functions:
-    // they call getDataUri() which would embed the sentinel string as a
-    // base64 image/audio/etc, producing broken-icon previews. Show a
-    // dedicated failure page instead, regardless of declared contentType.
-    // Same outcome for renderDirectly types (image/svg+xml, text/html) --
-    // we replace the would-be iframe-src with the failure page.
+    // A directly rendered type is served as /content, before any decode:
+    // ord's /preview hands Media::Iframe to content_response (server.rs:2042-2048),
+    // which answers 406 for an encoding the client does not accept and never
+    // decompresses for the preview (r.rs:310-338). Decoding here would turn a
+    // compressed body we cannot or will not decode into our failure page.
+    if (rendersDirectly(inscription)) {
+      return {
+        instructionsFor: inscription.inscriptionId,
+        previewContent: '',
+        renderDirectly: true
+      }
+    }
+
+    // Decode-failure check for every other type. If the body can't be decoded
+    // (corrupt brotli/gzip stream) or would exceed the decompression size
+    // limit, we must NOT continue into the per-content-type preview
+    // functions: they call getDataUri() which would embed the sentinel string
+    // as a base64 image/audio/etc, producing broken-icon previews. Show a
+    // dedicated failure page instead.
     const decodedContent = await inscription.getContent();
     const failureReason = isDecodeFailureSentinel(decodedContent);
     if (failureReason) {
@@ -66,14 +77,6 @@ export class InscriptionPreviewService {
     }
 
     const previewFunction = PREVIEW_FUNCTIONS[getPreviewKind(inscription.contentType, inscription.hasBody)];
-
-    if (previewFunction === getPreviewIframe) {
-      return {
-        instructionsFor: inscription.inscriptionId,
-        previewContent: '',
-        renderDirectly: true
-      }
-    }
 
     if (previewFunction === getPreviewUnknown) {
       return {
@@ -217,6 +220,23 @@ export function getPreviewKind(contentType: string | undefined, hasBody: boolean
     return 'unknown';
   }
   return PREVIEW_TABLE.get(contentType) ?? 'unknown';
+}
+
+/**
+ * Whether ord serves this inscription's raw content on /preview instead of a
+ * preview page: `Media::Iframe` (image/svg+xml, text/html,
+ * text/html;charset=utf-8, exact match, with a body) goes to
+ * `content_response` (server.rs:2042-2048, cat21-ord f11b6073). /content
+ * serves every inscription through `content_response` (r.rs:212-261).
+ *
+ * Reads only the content type and whether a body exists, never the body, so
+ * it answers before any decode. `content_response` then decides the encoding
+ * first (406 when the client does not accept it, r.rs:310-331) and the body
+ * second (404 without one). A delegating inscription is judged by its
+ * delegate, which the caller resolves (ord follows `delegate()` first).
+ */
+export function rendersDirectly(inscription: Pick<ParsedInscription, 'contentType' | 'hasBody'>): boolean {
+  return getPreviewKind(inscription.contentType, inscription.hasBody) === 'iframe';
 }
 
 const PREVIEW_FUNCTIONS: Record<PreviewKind, (inscription: ParsedInscription) => Promise<string>> = {

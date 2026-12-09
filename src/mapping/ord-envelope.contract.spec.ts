@@ -1,6 +1,7 @@
+import * as fs from 'fs';
 import { readTransaction } from '../../testdata/test.helper';
 import { InscriptionParserService } from '../inscription/inscription-parser.service';
-import { getPreviewKind, InscriptionPreviewService, PreviewKind } from '../inscription/inscription-preview.service';
+import { getPreviewKind, InscriptionPreviewService, PreviewKind, rendersDirectly } from '../inscription/inscription-preview.service';
 import { parseProperties } from '../inscription/inscription-parser.service.properties.helper';
 import { hexToBytes } from '../lib/conversions';
 
@@ -40,6 +41,61 @@ describe('ord-envelope mapping contracts', () => {
     const inscription = parseOne('f24ca1cdf0f30f78208dd7ae2a2e52383c203c74983f7437733632c20f1ad864', 0);
     expect(inscription.getContentEncoding()).toBe('');
     expect(await inscription.getContent()).toBe('932406.bitmap');
+  });
+
+  describe('FLD-10b: /preview of a Media::Iframe inscription is content_response, decided before any decode', () => {
+
+    function spyOnDecoders(inscription: ReturnType<typeof parseOne>) {
+      return [
+        jest.spyOn(inscription, 'getContent'),
+        jest.spyOn(inscription, 'getData'),
+        jest.spyOn(inscription, 'getDataUri'),
+      ];
+    }
+
+    it('FLD-10b: gzip text/html;charset=utf-8 whose body exceeds the decode limit (ecfb6ba5) renders directly, undecoded', async () => {
+      const inscription = parseOne('ecfb6ba537c830d62d30ae4f6e99a332944a36d28f3d04ea19a4600a1c027131', 0);
+      expect(inscription.contentType).toBe('text/html;charset=utf-8');
+      expect(inscription.getContentEncoding()).toBe('gzip');
+      const spies = spyOnDecoders(inscription);
+
+      expect(rendersDirectly(inscription)).toBe(true);
+      expect(await InscriptionPreviewService.getPreview(inscription)).toEqual({
+        instructionsFor: 'ecfb6ba537c830d62d30ae4f6e99a332944a36d28f3d04ea19a4600a1c027131i0',
+        previewContent: '',
+        renderDirectly: true,
+      });
+      expect(spies.map(s => s.mock.calls.length)).toEqual([0, 0, 0]);
+    });
+
+    it('FLD-10b: gzip image/svg+xml (4c83f2e1) renders directly, undecoded', async () => {
+      const inscription = parseOne('4c83f2e1d12d6f71e9f69159aff48f7946ce04c5ffcc3a3feee4080bac343722', 0);
+      expect(inscription.contentType).toBe('image/svg+xml');
+      expect(inscription.getContentEncoding()).toBe('gzip');
+      const spies = spyOnDecoders(inscription);
+
+      expect(rendersDirectly(inscription)).toBe(true);
+      expect((await InscriptionPreviewService.getPreview(inscription)).renderDirectly).toBe(true);
+      expect(spies.map(s => s.mock.calls.length)).toEqual([0, 0, 0]);
+    });
+
+    it('FLD-10b: text/html without a body (cd3391b5i1) is Media::Unknown, a preview page', () => {
+      const inscription = parseOne('cd3391b51b6937c807c2b3dde52dd541ef14c9a9aa4d1dff58b85b3ea93c901f', 1);
+      expect(inscription.contentType).toBe('text/html');
+      expect(inscription.hasBody).toBe(false);
+      expect(rendersDirectly(inscription)).toBe(false);
+    });
+
+    it('FLD-10b: a br text/plain with a corrupt body (5125c126) is no Iframe type and keeps the decode-failure page', async () => {
+      const tx = JSON.parse(fs.readFileSync('testdata/corrupt-brotli-block-869599-5125c1269bd9c4605764fe76d253078d4c35897646004b8fa9837ad41e94a634.json', 'utf8'));
+      const inscription = InscriptionParserService.parse(tx)[0];
+      expect(inscription.inscriptionId).toBe('5125c1269bd9c4605764fe76d253078d4c35897646004b8fa9837ad41e94a634i0');
+      expect(inscription.contentType).toBe('text/plain');
+      expect(rendersDirectly(inscription)).toBe(false);
+      const preview = await InscriptionPreviewService.getPreview(inscription);
+      expect(preview.renderDirectly).toBe(false);
+      expect(preview.previewContent).toContain('Inscription content cannot be decoded');
+    });
   });
 
   describe('FLD-25: preview kind follows ord Media::TABLE by exact content type', () => {

@@ -1,7 +1,8 @@
 import { readTransaction } from '../../testdata/test.helper';
-import { bytesToHex } from '../lib/conversions';
+import { bytesToHex, hexToBytes } from '../lib/conversions';
 import { DigitalArtifactType } from '../types/digital-artifact';
 import { CounterpartyParserService } from './counterparty-parser.service';
+import { parseVout } from './counterparty-parser.service.helper';
 
 // =============================================================================
 // OP_RETURN encoding — ARC4-encrypted, ≤80 bytes (most common since 2017+)
@@ -617,5 +618,38 @@ describe('CounterpartyParserService', () => {
     // transactions use Rune encoding (0x5d) which hits the byte > 0x4e exit first.
     // A transaction with a valid push opcode (0x01-0x4e) and < 9 bytes of data
     // would exercise this path, but none have been found on mainnet.
+  });
+
+  // parse_vout (bitcoin_client.rs:150-470) on real output scripts. Every
+  // output shape it does not recognise is an Err that makes the whole
+  // transaction not Counterparty, so these are not destinations.
+  describe('parseVout on real output scripts', () => {
+    // 28baf937 (block 872084): vout 0 is the empty runestone
+    // OP_RETURN OP_PUSHNUM_13 OP_PUSHBYTES_1 00, vout 3 a P2WPKH.
+    const runeTx = readTransaction('28baf9374797230174803b0c3f63fd39e22bb1972a25cc2af4e791ca8fc89dae');
+    const runeKey = hexToBytes(runeTx.vin[0].txid);
+
+    it('an OP_RETURN that is not [OP_RETURN, push] (a runestone) is an error, not a destination', () => {
+      expect(runeTx.vout[0].scriptpubkey).toBe('6a5d0100');
+      expect(parseVout(runeTx.vout[0].scriptpubkey, runeKey, 872084)).toEqual({ kind: 'error' });
+    });
+
+    it('a P2WPKH output is an error before segwit support (557236) and a destination from it', () => {
+      const p2wpkh = runeTx.vout[3].scriptpubkey;
+      expect(p2wpkh.startsWith('0014')).toBe(true);
+      expect(parseVout(p2wpkh, runeKey, 557235)).toEqual({ kind: 'error' });
+      expect(parseVout(p2wpkh, runeKey, 557236)).toEqual({ kind: 'destination', unspendable: false });
+    });
+
+    it('the dispenser\'s OP_RETURN decrypts with its own key to data and with another key to an error', () => {
+      const tx = readTransaction(DISPENSER_TXID);
+      const opReturn = tx.vout.find((v: { scriptpubkey: string }) => v.scriptpubkey.startsWith('6a'));
+      if (!opReturn) {
+        throw new Error('fixture has no OP_RETURN');
+      }
+      const ownKey = hexToBytes(tx.vin[0].txid);
+      expect(parseVout(opReturn.scriptpubkey, ownKey, tx.status.block_height).kind).toBe('data');
+      expect(parseVout(opReturn.scriptpubkey, runeKey, tx.status.block_height)).toEqual({ kind: 'error' });
+    });
   });
 });

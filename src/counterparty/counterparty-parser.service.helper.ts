@@ -359,9 +359,9 @@ function multisigDataPubkeys(ins: Instruction[]): Uint8Array[] | null {
 /**
  * Port of `parse_vout` (counterparty-rs/src/indexer/bitcoin_client.rs:150-470):
  * classifies one output as Counterparty data, a destination, or an error that
- * invalidates the whole transaction.
+ * invalidates the whole transaction. Exported for the per-output tests.
  */
-function parseVout(
+export function parseVout(
   scriptpubkey: string,
   key: Uint8Array,
   blockHeight: number | undefined,
