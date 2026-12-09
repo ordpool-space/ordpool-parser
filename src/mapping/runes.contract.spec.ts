@@ -98,17 +98,29 @@ describe('runes mapping contracts', () => {
     expect(commitmentHasAtLeast6Confirmations(840000, 839996)).toBe(false);
   });
 
-  it('IDX-09: an unnamed etching is validated as the name A, so a confirmed one before A unlocks is RuneNotUnlocked', () => {
-    // 6a 5d 0f | 02 01 | 01 06 | 06 80809aa6eaafe301 | 16 01: OP_RETURN
+  it('IDX-09: an unnamed etching is valid with no name, unlock, commitment or taproot check, as in ord', () => {
+    // ord runs the minimum, reserved, taken and commitment checks only for a
+    // named etching; an unnamed one gets Rune::reserved(height, tx_index)
+    // (rune_updater.rs:350-371). validateRune has no production caller.
+    //
+    // 8993278d, 6a 5d 0f | 02 01 | 01 06 | 06 80809aa6eaafe301 | 16 01: OP_RETURN
     // OP_PUSHNUM_13 push15, then Flags (tag 2) = etching, Divisibility (tag 1)
-    // = 6, Premine (tag 6), Pointer (tag 22) = 1; no Rune field. ord accepted it as the
-    // reserved rune 979366:215 (AAAAAAAAAAAAAAABDUSSSGDWRKP).
-    const txn = readTransaction('8993278dc19d87c3f965343a08a148cb05c940a2b802e8386e0098d6690fe5a5');
-    const etching = RuneParserService.parse(txn)?.runestone?.etching;
+    // = 6, Premine (tag 6), Pointer (tag 22) = 1; no Rune field. ord etched it
+    // as 979366:215 (AAAAAAAAAAAAAAABDUSSSGDWRKP); confirmed below A's unlock height.
+    const unnamed = readTransaction('8993278dc19d87c3f965343a08a148cb05c940a2b802e8386e0098d6690fe5a5');
+    const etching = RuneParserService.parse(unnamed)?.runestone?.etching;
     expect(etching?.runeName).toBe(undefined);
     expect(etching?.divisibility).toBe(6);
-    expect(txn.status.block_height).toBe(979366);
-    expect(RuneParserService.validateRune(txn, [], Network.MAINNET, etching)).toBe(RuneFlaw.RUNE_NOT_UNLOCKED);
+    expect(unnamed.status.block_height).toBe(979366);
+    expect(RuneParserService.validateRune(unnamed, [], Network.MAINNET, etching)).toBe(null);
+
+    // 6e9cbe05: unnamed etching spending only v0_p2wpkh inputs, so no input
+    // is taproot. ord etched it as 923327:1765 (AAAAAAAAAAAAAAABCCKEDVTCDZP).
+    const p2wpkh = readTransaction('6e9cbe058bb76486963ce48b6f0eed7a9162a7d2c392c9c71df017d1326c593b');
+    const p2wpkhEtching = RuneParserService.parse(p2wpkh)?.runestone?.etching;
+    expect(p2wpkhEtching?.runeName).toBe(undefined);
+    expect(p2wpkh.vin.map(v => v.prevout?.scriptpubkey_type)).toEqual(['v0_p2wpkh', 'v0_p2wpkh', 'v0_p2wpkh', 'v0_p2wpkh']);
+    expect(RuneParserService.validateRune(p2wpkh, [], Network.MAINNET, p2wpkhEtching)).toBe(null);
   });
 
   it('SPC-02: removeSpacers strips • only and accepts any spacer position', () => {

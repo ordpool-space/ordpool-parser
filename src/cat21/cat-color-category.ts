@@ -8,8 +8,9 @@ import { RGBToHSL } from './mooncat-parser.helper';
  *
  * CAT-21 cats have a single body color derived from the fee rate
  * (`feeRateToColor` in mooncat-parser.colors) seeded by `bytes[1]` of the
- * `SHA256(txId + blockId)` cat hash. The 5-entry `catColors` palette is
- * just lighter/darker shades of that single hue. This helper recomputes
+ * `SHA256(txId + blockId)` cat hash. The 5-entry `catColors` palette holds
+ * four lightness steps of that hue (c1..c4) and an accent c5 at hue + 320°
+ * (`derivePalette`); the bucket follows the body hue. This helper recomputes
  * the body hue using the parser's own primitives and maps it to a
  * search-facing bucket so a UX can filter "red cats" etc.
  *
@@ -26,8 +27,9 @@ import { RGBToHSL } from './mooncat-parser.helper';
  *   easter-egg "fire cat 🔥". Without a dedicated bucket these would be
  *   mis-tagged as `'orange'` based on raw hue.
  * - `'saturated'`: cats whose mint paid a fee rate in `[420, 421)`
- *   sat/vB. The parser bumps the body saturation to 42.0 (joke value).
- *   Visually a "loud" version of whatever hue they'd otherwise have.
+ *   sat/vB. The parser sets the body saturation to 42.0 (joke value),
+ *   and the palette no longer follows one hue: cat #1's hash at 420.5
+ *   sat/vB gives #4815b3, #912b66, #466125, #40db7f, #2d922a.
  *
  * There's no `'cyan'` bucket: `feeRateToColor` sweeps green → yellow →
  * orange → red → blue and never produces a hue in the [165°, 195°)

@@ -35,7 +35,7 @@ changes.
 | Trait              | Type / values                                                | Source byte                |
 |--------------------|--------------------------------------------------------------|----------------------------|
 | `genesis`          | boolean                                                      | `catHash[0] === 79` (~0.4%) |
-| `catColors`        | string[5] — body palette                                     | feeRate + `catHash[1]`     |
+| `catColors`        | string[5], body palette; genesis cats get one of two fixed palettes, picked by `catHash[1] >= 128` | feeRate + `catHash[1]`; `catHash[0]` |
 | `gender`           | `Female` \| `Male`                                           | `designIndex < 64` (50/50) |
 | `designIndex`      | 0–127 — encodes the four design traits below                 | `catHash[1]`               |
 | `designPose`       | `Standing` \| `Sleeping` \| `Pouncing` \| `Stalking`         | decoded (25% each)         |
@@ -44,10 +44,10 @@ changes.
 | `designFacing`     | `Left` \| `Right`                                            | same bit as `gender`       |
 | `laserEyes`        | `Orange` \| `Red` \| `Green` \| `Blue` \| `None`             | `catHash[5]` (20% each)    |
 | `background`       | `Block9` \| `Cyberpunk` \| `Whitepaper` \| `Orange`          | `catHash[6]` (25% each)    |
-| `backgroundColors` | string[] — derived from background type                      | `catHash[6]`               |
-| `crown`            | `Gold` \| `Diamond` \| `None`                                | `catHash[7]` (10% wear)    |
+| `backgroundColors` | string[], Orange is `#ff9900`; Block9, Cyberpunk and Whitepaper use the dark palette of `catHash[2..4]`, ordered by `catHash[1] >= 128` | `catHash[6]`, `catHash[2..4]`, `catHash[1]` |
+| `crown`            | `Gold` \| `Diamond` \| `None`; Diamond on an Orange background, else Gold | `catHash[7]` in 120..145 (26 of 256 values); `catHash[6]` |
 | `glasses`          | `Black` \| `Cool` \| `3D` \| `Nouns` \| `None`               | `catHash[8]` (conditional) |
-| `glassesColors`    | string[] — derived from glasses type                         | `catHash[8]`               |
+| `glassesColors`    | string[], Black `#000000`; Cool: black frame and the dark palette of `catHash[2..4]`; 3D fixed; Nouns: first color by sub-range of `catHash[8]`, `#f3322c` for 131..153 | `catHash[8]`, `catHash[2..4]` |
 
 These are the inputs to the rarity score, plus one OpenRarity adds on
 its own: `meta_trait:trait_count` (see "What's included in scoring").
@@ -63,8 +63,9 @@ purple, pink, black, white, plus the two easter-egg buckets `fire` and
 
 ```
 catHash = SHA256(txid || blockHash)
-  catHash[0]   → genesis flag
-  catHash[1]   → designIndex + saturation seed for catColors
+  catHash[0]   → genesis flag (=== 79)
+  catHash[1]   → designIndex (% 128), inverted flag (>= 128), saturation seed for catColors
+  catHash[2-4] → dark palette for backgrounds and Cool glasses
   catHash[5]   → laserEyes
   catHash[6]   → background type
   catHash[7]   → crown

@@ -107,6 +107,8 @@ export class RuneParserService {
    *
    * 1. falsy data provided
    * 2. One or more properties are out of range
+   *    An etching without a rune name is valid from here on: ord gives it a
+   *    reserved name and runs none of the checks below (rune_updater.rs:350-371)
    * 3. The rune name is valid
    * 4. The name is not reserved (equal or larger than AAAAAAAAAAAAAAAAAAAAAAAAAAA))
    * 5. The rune name is already unlocked at the given block height
@@ -144,7 +146,14 @@ export class RuneParserService {
       return RuneFlaw.INVALID_RUNE_ETCHING_SPEC;
     }
 
-    const runeName = runeEtchingSpec.runeName || '';
+    // An unnamed etching gets the reserved name Rune::reserved(height, tx_index)
+    // and skips the minimum, reserved, taken and commitment checks
+    // (rune_updater.rs:350-371). No unlock height, commitment or taproot input applies.
+    if (!runeEtchingSpec.runeName) {
+      return null;
+    }
+
+    const runeName = runeEtchingSpec.runeName;
     const cleanedRuneName = removeSpacers(runeName);
 
     // 3. Check if the rune name is valid

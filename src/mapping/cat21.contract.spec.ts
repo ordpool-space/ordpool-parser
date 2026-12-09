@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { readTransaction } from '../../testdata/test.helper';
 import { getCatColorCategory } from '../cat21/cat-color-category';
 import { CATEGORIES, CATEGORY_RANGES, deriveCategory } from '../cat21/cat21-category';
@@ -41,6 +43,19 @@ function catBytes(txid: string): Uint8Array {
     throw new Error(`unconfirmed fixture ${txid}`);
   }
   return hexToBytes(createCatHash(tx.txid, tx.status.block_hash));
+}
+
+/** Text of a repo file, for the rows whose claim lives in a doc or comment. */
+function repoText(file: string): string {
+  return fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
+}
+
+/** Cat #1's real cat hash with byte `index` set to `value` (the parser is a pure function of the hash). */
+function hashWithByte(index: number, value: number): string {
+  const tx = readTransaction(CATS[1][1]);
+  const bytes = hexToBytes(createCatHash(tx.txid, tx.status.block_hash ?? ''));
+  bytes[index] = value;
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
 function traitsOf(txid: string) {
@@ -102,6 +117,8 @@ describe('cat21 mapping contracts', () => {
     expect(traitsOf(CATS[0][1]).catColors).toEqual(['#555555', '#d3d3d3', '#ffffff', '#aaaaaa', '#ff9999']);
     // cat #1000 paid 69.x sat/vB: the fire override paints slots 1 to 3.
     expect(traitsOf(CATS[3][1]).catColors).toEqual(['#ff0000', '#ffa500', '#ffff00', '#f5e470', '#f8b2a0']);
+    // The lore doc states it.
+    expect(repoText('CAT21-RARITY-SCORE.md')).toContain('genesis cats get one of two fixed palettes, picked by `catHash[1] >= 128`');
   });
 
   it('TR-04: designIndex is byte 1 mod 128, and byte 1 >= 128 sets inverted', () => {
@@ -109,6 +126,7 @@ describe('cat21 mapping contracts', () => {
     expect([catBytes(GOLD_CROWN_3D_63744)[1], traitsOf(GOLD_CROWN_3D_63744).designIndex]).toEqual([77, 77]);
     // inverted shows in the Whitepaper background order (TR-09): white first.
     expect(traitsOf(COOL_RED_LASER_63715).backgroundColors[0]).toBe('#ffffff');
+    expect(repoText('CAT21-RARITY-SCORE.md')).toContain('catHash[1]   → designIndex (% 128), inverted flag (>= 128), saturation seed for catColors');
   });
 
   it('TR-09: backgroundColors come from the dark palette of bytes 2-4, ordered by inverted', () => {
@@ -119,6 +137,7 @@ describe('cat21 mapping contracts', () => {
     expect(t.glassesColors[2]).toBe('#332700');
     // Block9, not inverted: [dark2, dark3, dark4, orange shades].
     expect(traitsOf(CATS[2][1]).backgroundColors).toEqual(['#331600', '#261100', '#190b00', '#ff9900', '#ffad33', '#cc7a00']);
+    expect(repoText('CAT21-RARITY-SCORE.md')).toContain('Block9, Cyberpunk and Whitepaper use the dark palette of `catHash[2..4]`, ordered by `catHash[1] >= 128`');
   });
 
   it('TR-10: a crown sits on byte 7 = 120-145; Diamond on an Orange background, else Gold', () => {
@@ -127,6 +146,11 @@ describe('cat21 mapping contracts', () => {
     expect([catBytes(GOLD_CROWN_3D_63744)[7], traitsOf(GOLD_CROWN_3D_63744).background, traitsOf(GOLD_CROWN_3D_63744).crown])
       .toEqual([134, 'Cyberpunk', 'Gold']);
     expect([catBytes(CATS[1][1])[7], traitsOf(CATS[1][1]).crown]).toEqual([250, 'None']);
+    // 26 of the 256 values of byte 7 give a crown, run through the frozen parser on cat #1's hash.
+    const crowned = Array.from({ length: 256 }, (_, v) => v).filter(v => MooncatParser.parse(hashWithByte(7, v), 10).traits.crown !== 'None');
+    expect([crowned.length, crowned[0], crowned[crowned.length - 1]]).toEqual([26, 120, 145]);
+    expect(repoText('CAT21-RARITY-SCORE.md')).toContain('`catHash[7]` in 120..145 (26 of 256 values); `catHash[6]`');
+    expect(repoText('src/types/parsed-cat21.ts')).toContain('A crown when byte 7 of the cat hash is in 120..145, 26 of 256 values.');
   });
 
   it('TR-11: 3D (52-77) and Nouns (78-153) need no laser eyes; Cool (26-51) comes with them', () => {
@@ -141,12 +165,32 @@ describe('cat21 mapping contracts', () => {
     expect(row(CATS[3][1])).toEqual([82, 'Red', 'None']);
   });
 
+  it('TR-11b: the glasses JSDoc states the byte-8 ranges and shares the frozen parser produces', () => {
+    // Every (byte 5, byte 8) pair through the frozen parser on cat #1's hash.
+    const counts: Record<string, number> = {};
+    for (let laser = 0; laser < 256; laser++) {
+      const withLaser = hashWithByte(5, laser);
+      for (let glasses = 0; glasses < 256; glasses++) {
+        const hash = withLaser.slice(0, 16) + glasses.toString(16).padStart(2, '0') + withLaser.slice(18);
+        const name = MooncatParser.parse(hash, 10).traits.glasses;
+        counts[name] = (counts[name] ?? 0) + 1;
+      }
+    }
+    expect(counts).toEqual({ Black: 26 * 256, Cool: 26 * 256, '3D': 26 * 52, Nouns: 76 * 52, None: 65536 - 52 * 256 - 102 * 52 });
+    const doc = repoText('src/types/parsed-cat21.ts');
+    expect(doc).toContain('Black sunglasses: byte 8 in 0..25, 26 of 256 values.');
+    expect(doc).toContain('Cool sunglasses: byte 8 in 26..51, 26 of 256 values, with or without laser eyes.');
+    expect(doc).toContain('3D glasses: byte 8 in 52..77 and no laser eyes (byte 5 in 204..255): 26 x 52 of 65536 combinations.');
+    expect(doc).toContain('Nouns glasses: byte 8 in 78..153 and no laser eyes: 76 x 52 of 65536 combinations.');
+  });
+
   it('TR-12: Cool glasses take the dark palette of bytes 2-4, Nouns their first color from a byte 8 sub-range', () => {
     expect(traitsOf(COOL_RED_LASER_63715).glassesColors).toEqual(['#000000', '#261d00', '#332700', '#4d3b00']);
     expect(traitsOf(GOLD_CROWN_3D_63744).glassesColors).toEqual(['#ffffff', '#328dfd', '#fd3232']);
     // byte 8 = 101: guava (98-101). byte 8 = 145: past the last sub-range, the default red.
     expect([catBytes(NOUNS_GUAVA_63728)[8], traitsOf(NOUNS_GUAVA_63728).glassesColors]).toEqual([101, ['#e8705b', '#ffffff', '#000000']]);
     expect([catBytes(NOUNS_RED_63730)[8], traitsOf(NOUNS_RED_63730).glassesColors]).toEqual([145, ['#f3322c', '#ffffff', '#000000']]);
+    expect(repoText('CAT21-RARITY-SCORE.md')).toContain('Cool: black frame and the dark palette of `catHash[2..4]`; 3D fixed; Nouns: first color by sub-range of `catHash[8]`, `#f3322c` for 131..153');
   });
 
   it('TR-14: fee rate 420.x pins the saturation to 42.0, and the palette mixes hues', () => {
@@ -155,6 +199,7 @@ describe('cat21 mapping contracts', () => {
     const tx = readTransaction(CATS[1][1]);
     const hash = createCatHash(tx.txid, tx.status.block_hash ?? '');
     expect(MooncatParser.parse(hash, 420.5).traits.catColors).toEqual(['#4815b3', '#912b66', '#466125', '#40db7f', '#2d922a']);
+    expect(repoText('src/cat21/cat-color-category.ts')).toContain('sat/vB gives #4815b3, #912b66, #466125, #40db7f, #2d922a.');
   });
 
   it('TR-15: the saturation spans 0.75 to 1.0 over the seed byte', () => {
@@ -212,5 +257,6 @@ describe('cat21 mapping contracts', () => {
       return Math.round(RGBToHSL(r, g, b)[0]);
     };
     expect([hue(colors[2]), hue(colors[4])]).toEqual([51, 11]);
+    expect(repoText('src/cat21/cat-color-category.ts')).toContain('four lightness steps of that hue (c1..c4) and an accent c5 at hue + 320°');
   });
 });

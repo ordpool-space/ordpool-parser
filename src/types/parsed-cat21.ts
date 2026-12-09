@@ -72,18 +72,19 @@ export interface CatTraits {
 
   /**
    * The crown trait.
-   * There is a 10% chance to receive a cat with a crown.
+   * A crown when byte 7 of the cat hash is in 120..145, 26 of 256 values.
    * The crown is golden when the background is not orange.
    * The crown is made of diamonds if the background is orange.
    */
   crown: 'Gold' | 'Diamond' | 'None';
 
   /**
-   * The glasses trait.
-   * There is a 10% chance to receive a cat with black sunglasses.
-   * There is a 10% chance to receive a cat with cool sunglasses.
-   * There is a 10% chance to receive a cat with 3D glasses - but ONLY if the cat has no laser eyes!
-   * There is a 10% chance to receive a cat with nouns glasses - but ONLY if the cat has no laser eyes!
+   * The glasses trait, from byte 8 of the cat hash (laser eyes: byte 5).
+   * Black sunglasses: byte 8 in 0..25, 26 of 256 values.
+   * Cool sunglasses: byte 8 in 26..51, 26 of 256 values, with or without laser eyes.
+   * 3D glasses: byte 8 in 52..77 and no laser eyes (byte 5 in 204..255): 26 x 52 of 65536 combinations.
+   * Nouns glasses: byte 8 in 78..153 and no laser eyes: 76 x 52 of 65536 combinations.
+   * Every other combination has no glasses.
    */
   glasses: 'Black' | 'Cool' | '3D' | 'Nouns' | 'None';
 
