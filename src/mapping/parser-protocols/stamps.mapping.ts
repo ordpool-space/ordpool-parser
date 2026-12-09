@@ -25,6 +25,7 @@ export const STAMPS_MAPPING: readonly MappingRow[] = [
   { id: 'STAMP-21', value: 'stamp:<mime>;<base64>, repair to 784550, canonical from 833000, OLGA first', status: 'match', ref: 'B-41', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'STAMP-22', value: "CBOR from 902000, else >QQ??? / >QQ???B, UTF-8 else ''", status: 'match', ref: 'B-41', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'STAMP-23', value: 'OP_RETURN output curses a description stamp', status: 'match', ref: 'B-41', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
+  // STAMP-24: `application/json` so the viewer shows the content readably, where stampchain sets no type; approved by the maintainer on 2026-12-09.
   { id: 'STAMP-24', value: 'application/json for SRC JSON in an issuance', status: 'deliberate', ref: 'B-41', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'STAMP-25', value: "follow b6366fd's code, not stampchain.io's records", status: 'deliberate', ref: 'B-50, B-41', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'SRC20-01', value: '^[0-9]+(\\.[0-9]*)?$', status: 'deliberate', ref: 'C-32, C-30', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
