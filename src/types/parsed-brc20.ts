@@ -29,16 +29,40 @@ export type BrC20Parsed = BrC20Deploy | BrC20Mint | BrC20Transfer;
 
 /**
  * Flaw types for invalid BRC-20 inscriptions (cenotaph-style, same pattern as Rune cenotaphs).
- * A BRC-20 with flaws is structurally recognizable as BRC-20 but invalid.
+ * A BRC-20 with flaws is structurally recognizable as BRC-20, but OPI (the
+ * reference indexer, bestinslot-xyz/OPI) skips the operation.
  */
 export type BrC20Flaw =
-  | 'missing_ticker'       // tick is missing, empty, or not a string
-  | 'ticker_too_long'      // tick exceeds 20 chars (DB column limit)
-  | 'missing_max_supply'   // deploy without max
-  | 'missing_amount'       // mint/transfer without amt
-  | 'invalid_decimals';    // dec not an integer in 0-18
+  | 'missing_ticker'         // tick absent or not a JSON string (OPI `as_str()` is None)
+  | 'invalid_ticker'         // tick contains a NUL character
+  | 'invalid_ticker_length'  // tick is not 4 or 5 UTF-8 bytes (or 6 alphanumeric/dash bytes from brc20-prog phase one)
+  | 'self_mint_required'     // 5-byte deploy before height 837090, or without `"self_mint":"true"`
+  | 'missing_max_supply'     // deploy without max as a JSON string
+  | 'invalid_max_supply'     // max is not a valid amount for the deploy's own dec
+  | 'invalid_limit'          // lim present but not a valid non-zero amount for the deploy's own dec
+  | 'missing_amount'         // mint/transfer without amt as a JSON string
+  | 'invalid_amount'         // amt is not a positive decimal with at most 18 fraction digits, or above MAX_AMOUNT
+  | 'invalid_decimals';      // dec is a string but not ASCII digits in 0..18
 
 const BRC20_OPS = ['deploy', 'mint', 'transfer'] as const;
+
+/** OPI `FIRST_BRC20_HEIGHTS` mainnet (config.rs:18-26): no BRC-20 below it. */
+export const BRC20_FIRST_HEIGHT = 779_832;
+
+/** OPI `SELF_MINT_ACTIVATION_HEIGHTS` mainnet (config.rs:29-37): 5-byte deploys from here on. */
+export const BRC20_SELF_MINT_HEIGHT = 837_090;
+
+/** OPI `FIRST_BRC20_PROG_PHASE_1_HEIGHTS` mainnet (config.rs): 6-byte tickers from here on. */
+export const BRC20_PROG_PHASE_ONE_HEIGHT = 912_690;
+
+/** OPI `MAX_DECIMALS` (config.rs). */
+const MAX_DECIMALS = 18;
+
+/** OPI `MAX_AMOUNT = (2^64 - 1) * 10^18` (config.rs), in 18-decimal base units. */
+const MAX_AMOUNT = ((1n << 64n) - 1n) * 10n ** 18n;
+
+/** The JSON NUL escape `\u0000` as text. OPI rejects content holding it anywhere (opi-core brc20.rs:31-46). */
+const NUL_ESCAPE = '\\u0000';
 
 /**
  * Type guard: parses raw content string and returns typed BRC-20 object or null.
@@ -48,12 +72,102 @@ export function parseBrc20Content(content: string): BrC20Parsed | null {
 }
 
 /**
+ * OPI accepts exactly `text/plain`, `application/json`, or either followed by
+ * `;` and parameters (opi-core brc20.rs:47-54). `text/plainfoo` is not BRC-20.
+ */
+export function isBrc20ContentType(contentType: string | undefined): boolean {
+  if (contentType === undefined) {
+    return false;
+  }
+  return contentType === 'text/plain' || contentType.startsWith('text/plain;') ||
+    contentType === 'application/json' || contentType.startsWith('application/json;');
+}
+
+/**
+ * Decides whether an inscription carries a BRC-20 operation the way OPI's
+ * `operation()` does (opi-core brc20.rs:37-66), and parses it.
+ *
+ * - Height: below `BRC20_FIRST_HEIGHT` there is no BRC-20. `undefined` means an
+ *   unconfirmed tx, which confirms above every activation height.
+ * - Content type: exact, see `isBrc20ContentType`.
+ * - Body: the RAW body, never decompressed (OPI stores
+ *   `payload.body.unwrap_or_default()`, finalize.rs:740-748). A brotli or gzip
+ *   body is not JSON to OPI, so it is not BRC-20. It must be valid UTF-8
+ *   (`serde_json::from_slice`) and must not contain the text `\u0000`.
+ *
+ * Not decided here: `cursed_for_brc20` (depends on the inscription's position
+ * among the index's inscriptions) and OPI's finite-number `is_json` rule.
+ */
+export function parseBrc20Inscription(
+  contentType: string | undefined,
+  rawBody: Uint8Array,
+  blockHeight?: number,
+): BrC20Parsed | null {
+  if (blockHeight !== undefined && blockHeight < BRC20_FIRST_HEIGHT) {
+    return null;
+  }
+  if (!isBrc20ContentType(contentType)) {
+    return null;
+  }
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(rawBody);
+  } catch {
+    return null;
+  }
+  if (text.includes(NUL_ESCAPE)) {
+    return null;
+  }
+  return parseBrc20Content(text);
+}
+
+/** UTF-8 byte length, the unit OPI measures a ticker in (`original_ticker.len()`). */
+function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/** OPI `is_alphanumerical_or_dash` on the lowercased ticker. */
+function isAlphanumericalOrDash(value: string): boolean {
+  return /^[a-z0-9-]+$/.test(value);
+}
+
+/**
+ * OPI `get_amount_value` (utils.rs:40-83): a non-empty string of ASCII digits
+ * with at most one inner dot, at most `decimals` fraction digits, at most
+ * MAX_AMOUNT in 18-decimal base units, and non-zero unless `allowZero`.
+ */
+export function isValidBrc20Amount(value: unknown, decimals: number, allowZero: boolean): boolean {
+  if (typeof value !== 'string' || !/^[0-9]+(\.[0-9]+)?$/.test(value)) {
+    return false;
+  }
+  const [integerPart, fractionPart = ''] = value.split('.');
+  if (fractionPart.length > MAX_DECIMALS || fractionPart.length > decimals) {
+    return false;
+  }
+  const baseUnits = BigInt(integerPart + fractionPart.padEnd(MAX_DECIMALS, '0'));
+  if (baseUnits > MAX_AMOUNT) {
+    return false;
+  }
+  return allowZero || baseUnits !== 0n;
+}
+
+/**
  * Validates a parsed BRC-20 object and returns a list of flaws (cenotaph-style).
- * Empty array = valid BRC-20. Non-empty = cenotaph (parsed but structurally invalid).
+ * Empty array = OPI would act on the operation as far as the inscription
+ * alone decides it. Non-empty = cenotaph (parsed but invalid).
  *
  * Follows the same pattern as Rune cenotaphs in the analyser:
  * cenotaphs still get the top-level ordpool_brc20 flag, but operation-specific
  * flags (deploy/mint/transfer) are NOT set, so they don't pollute stats or DB inserts.
+ *
+ * Index-state rules stay with the indexer: whether the ticker is already
+ * deployed, a mint's amount against the deployed `dec` and `lim`, the
+ * remaining supply, a 6-byte deploy's predeploy commitment and a self-mint's
+ * parent. Amounts of mints and transfers are checked against 18 decimals,
+ * the most any ticker can have.
+ *
+ * @param blockHeight - Height of the inscription's block; `undefined` for an
+ *   unconfirmed tx, which confirms above every activation height.
  */
 /* jscpd:ignore-start -- BRC-20 and SRC-20 are independent token protocols. Their
    flaw validators (getBrc20Flaws / getSrc20Flaws) read alike today but enforce
@@ -61,29 +175,60 @@ export function parseBrc20Content(content: string): BrC20Parsed | null {
    lim, BRC-20 does not), and max/amt validation (SRC-20 uses isCanonicalSrc20Numeric).
    A shared validator would couple two protocols that must evolve separately, so the
    parallel structure is deliberate, not accidental duplication. */
-export function getBrc20Flaws(parsed: BrC20Parsed): BrC20Flaw[] {
+export function getBrc20Flaws(parsed: BrC20Parsed, blockHeight?: number): BrC20Flaw[] {
   const flaws: BrC20Flaw[] = [];
+  const reached = (height: number) => blockHeight === undefined || blockHeight >= height;
 
-  // tick is required for all operations
-  if (!parsed.tick || typeof parsed.tick !== 'string' || parsed.tick.trim() === '') {
+  // OPI brc20_indexer.rs:1957-1989: tick must be a string, free of NUL, and
+  // 4 or 5 bytes long, or 6 alphanumeric/dash bytes from brc20-prog phase one.
+  let tickLength = 0;
+  if (typeof parsed.tick !== 'string') {
     flaws.push('missing_ticker');
-  } else if (parsed.tick.length > 20) {
-    flaws.push('ticker_too_long');
+  } else if (parsed.tick.includes('\x00')) {
+    flaws.push('invalid_ticker');
+  } else {
+    tickLength = utf8Length(parsed.tick);
+    const sixByteAllowed = tickLength === 6 &&
+      isAlphanumericalOrDash(parsed.tick.toLowerCase()) &&
+      reached(BRC20_PROG_PHASE_ONE_HEIGHT);
+    if (tickLength !== 4 && tickLength !== 5 && !sixByteAllowed) {
+      flaws.push('invalid_ticker_length');
+    }
   }
 
   if (parsed.op === 'deploy') {
     const deploy = parsed as BrC20Deploy;
 
-    // max is required for deploy
-    if (!deploy.max || typeof deploy.max !== 'string' || deploy.max.trim() === '') {
-      flaws.push('missing_max_supply');
+    // OPI reads dec only as a JSON string (`.and_then(|d| d.as_str())`); a
+    // non-string dec counts as absent and defaults to 18 (utils.rs:84-100).
+    let decimals = MAX_DECIMALS;
+    if (typeof deploy.dec === 'string') {
+      if (!/^[0-9]+$/.test(deploy.dec) || Number(deploy.dec) > MAX_DECIMALS) {
+        flaws.push('invalid_decimals');
+      } else {
+        decimals = Number(deploy.dec);
+      }
     }
 
-    // dec must be an integer in 0-18 if specified
-    if (deploy.dec !== undefined && deploy.dec !== null && deploy.dec !== '') {
-      const dec = Number(deploy.dec);
-      if (isNaN(dec) || dec < 0 || dec > 18 || !Number.isInteger(dec)) {
-        flaws.push('invalid_decimals');
+    // max: required, ALLOW_ZERO (brc20_indexer.rs:2131-2143).
+    if (typeof deploy.max !== 'string') {
+      flaws.push('missing_max_supply');
+    } else if (!isValidBrc20Amount(deploy.max, decimals, true)) {
+      flaws.push('invalid_max_supply');
+    }
+
+    // lim: optional; when the key is present it must be a valid non-zero
+    // amount, a non-string included (brc20_indexer.rs:2145-2165).
+    if ('lim' in deploy && !isValidBrc20Amount(deploy.lim, decimals, false)) {
+      flaws.push('invalid_limit');
+    }
+
+    // 5-byte tickers are self-mint deploys: from 837090 and only with
+    // `"self_mint":"true"` (brc20_indexer.rs:2167-2196).
+    if (tickLength === 5) {
+      const selfMint = (deploy as unknown as Record<string, unknown>).self_mint;
+      if (!reached(BRC20_SELF_MINT_HEIGHT) || selfMint !== 'true') {
+        flaws.push('self_mint_required');
       }
     }
   }
@@ -91,9 +236,11 @@ export function getBrc20Flaws(parsed: BrC20Parsed): BrC20Flaw[] {
   if (parsed.op === 'mint' || parsed.op === 'transfer') {
     const mintOrTransfer = parsed as BrC20Mint | BrC20Transfer;
 
-    // amt is required for mint and transfer
-    if (!mintOrTransfer.amt || typeof mintOrTransfer.amt !== 'string' || mintOrTransfer.amt.trim() === '') {
+    // amt: required, DISALLOW_ZERO, at most the ticker's dec fraction digits.
+    if (typeof mintOrTransfer.amt !== 'string') {
       flaws.push('missing_amount');
+    } else if (!isValidBrc20Amount(mintOrTransfer.amt, MAX_DECIMALS, false)) {
+      flaws.push('invalid_amount');
     }
   }
 

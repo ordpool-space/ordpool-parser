@@ -1,0 +1,76 @@
+{
+    "txid": "fc084093c0be3fd3220003830486d742ca8c15ba8e9186a9e35716725549af4b",
+    "version": 2,
+    "locktime": 0,
+    "vin": [
+        {
+            "txid": "b1a88626b84a998cee26bd479f9b1927c7e1475455cfec40f4e168f753ae533e",
+            "vout": 0,
+            "prevout": {
+                "scriptpubkey": "5120c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+                "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+                "scriptpubkey_type": "v1_p2tr",
+                "scriptpubkey_address": "bc1pezrpjfgehjvhznnm3l7u67662l37cpygjw8xxm2slcgt72wfqljq9epxfz",
+                "value": 10417
+            },
+            "scriptsig": "",
+            "scriptsig_asm": "",
+            "witness": [
+                "d9e65ab4709f3ef756246464c84b0c4b229bfabdc8d3e1b6b64fb2b42bf08e7ce971c5900fa2ef13acd9bfb318b255e63f222dbd606069b711d95a28021bac7c",
+                "209350a390fb160ffb038aa18762b9184d2a8d0153f8d059e9fb2c0a78fd33fb23ac0063036f7264010118746578742f706c61696e3b636861727365743d7574662d38003c7b0a2270223a20226272632d3230222c0a226f70223a20226d696e74222c0a227469636b223a202278222c0a22616d74223a202231303030220a7d0a68",
+                "c09350a390fb160ffb038aa18762b9184d2a8d0153f8d059e9fb2c0a78fd33fb23"
+            ],
+            "is_coinbase": false,
+            "sequence": 4261412863,
+            "inner_witnessscript_asm": "OP_PUSHBYTES_32 9350a390fb160ffb038aa18762b9184d2a8d0153f8d059e9fb2c0a78fd33fb23 OP_CHECKSIG OP_0 OP_IF OP_PUSHBYTES_3 6f7264 OP_PUSHBYTES_1 01 OP_PUSHBYTES_24 746578742f706c61696e3b636861727365743d7574662d38 OP_0 OP_PUSHBYTES_60 7b0a2270223a20226272632d3230222c0a226f70223a20226d696e74222c0a227469636b223a202278222c0a22616d74223a202231303030220a7d0a OP_ENDIF"
+        }
+    ],
+    "vout": [
+        {
+            "scriptpubkey": "51203aadc0ffaeb1c918b5006e91ac1e1a9fdfde63df8d26df9857f0297d344c6336",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 3aadc0ffaeb1c918b5006e91ac1e1a9fdfde63df8d26df9857f0297d344c6336",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1p82kuplawk8y33dgqd6g6c8s6nl0auc7l35ndlxzh7q5h6dzvvvmqxgm0fv",
+            "value": 546
+        },
+        {
+            "scriptpubkey": "5120c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1pezrpjfgehjvhznnm3l7u67662l37cpygjw8xxm2slcgt72wfqljq9epxfz",
+            "value": 1662
+        },
+        {
+            "scriptpubkey": "5120c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1pezrpjfgehjvhznnm3l7u67662l37cpygjw8xxm2slcgt72wfqljq9epxfz",
+            "value": 1662
+        },
+        {
+            "scriptpubkey": "5120c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1pezrpjfgehjvhznnm3l7u67662l37cpygjw8xxm2slcgt72wfqljq9epxfz",
+            "value": 1662
+        },
+        {
+            "scriptpubkey": "5120c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 c886192519bc99714e7b8ffdcd7b5a57e3ec0488938e636d50fe10bf29c907e4",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1pezrpjfgehjvhznnm3l7u67662l37cpygjw8xxm2slcgt72wfqljq9epxfz",
+            "value": 1662
+        }
+    ],
+    "size": 499,
+    "weight": 1297,
+    "sigops": 0,
+    "fee": 3223,
+    "status": {
+        "confirmed": true,
+        "block_height": 800000,
+        "block_hash": "00000000000000000002a7c4c1e48d76c5a37902165a270156b7a8d72728a054",
+        "block_time": 1690168629
+    },
+    "isOtsCommit": false
+}

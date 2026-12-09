@@ -29,7 +29,7 @@ import { ParsedInscription } from './types/parsed-inscription';
 import { ParsedStamp } from './types/parsed-stamp';
 import { isImageContentType } from './inscription/inscription-parser.service.helper';
 import { ParsedRunestone } from './types/parsed-runestone';
-import { BrC20Parsed, getBrc20Flaws, parseBrc20Content } from './types/parsed-brc20';
+import { BrC20Parsed, getBrc20Flaws, parseBrc20Inscription } from './types/parsed-brc20';
 import { getSrc20Flaws, ParsedSrc20, parseSrc20Content, Src20Parsed } from './types/parsed-src20';
 import { getSrc721Flaws, ParsedSrc721, parseSrc721Content } from './types/parsed-src721';
 import { getSrc101Flaws, ParsedSrc101, parseSrc101Content } from './types/parsed-src101';
@@ -640,7 +640,7 @@ export class DigitalArtifactAnalyserService {
    * @param artifact - The digital artifact to analyze.
    * @param blockHeight - Height of the block holding the transaction, for the
    *   protocols whose reference indexer starts at an activation height
-   *   (Alkanes). Omitted for an unconfirmed transaction, which confirms above
+   *   (Alkanes, BRC-20). Omitted for an unconfirmed transaction, which confirms above
    *   every activation height.
    * @returns Flags + parsed data for the artifact.
    */
@@ -797,8 +797,8 @@ export class DigitalArtifactAnalyserService {
           // return INVALID_COMPRESSED_DATA_MESSAGE as UTF-8 bytes. ord avoids the
           // problem by never decompressing on its own (raw bytes only, brotli-bomb
           // safe); we have to decompress because we read the content here. On
-          // malformed input the sentinel string won't match parseJsonObject or
-          // parseBrc20Content, so no false-positive sub-flags fire.
+          // malformed input the sentinel string won't match parseJsonObject, so
+          // no false-positive sub-flags fire. BRC-20 reads the raw body instead.
           const inscriptionContent = await inscription.getContent();
 
           // _json fires whenever the body parses as a JSON object. It coexists
@@ -807,7 +807,9 @@ export class DigitalArtifactAnalyserService {
             flags |= OrdpoolTransactionFlags.ordpool_inscription_json;
           }
 
-          brc20 = parseBrc20Content(inscriptionContent) ?? undefined;
+          // BRC-20 as OPI decides it: exact content type, RAW body (never
+          // decompressed), no `\u0000`, from height 779832 (parseBrc20Inscription).
+          brc20 = parseBrc20Inscription(contentType, inscription.getDataRaw(), blockHeight) ?? undefined;
           if (brc20) {
 
             flags |= OrdpoolTransactionFlags.ordpool_brc20;
@@ -815,7 +817,7 @@ export class DigitalArtifactAnalyserService {
             // Validate BRC-20 content -- skip operation flags for invalid BRC-20 (garbage JSON).
             // Invalid BRC-20 still gets the top-level ordpool_brc20 flag (it IS a BRC-20 attempt),
             // but without operation flags it won't pollute deploy/mint/transfer stats or DB inserts.
-            const brc20Flaws = getBrc20Flaws(brc20);
+            const brc20Flaws = getBrc20Flaws(brc20, blockHeight);
             if (brc20Flaws.length === 0) {
               if (brc20.op === 'deploy') {
                 flags |= OrdpoolTransactionFlags.ordpool_brc20_deploy;

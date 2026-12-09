@@ -9,6 +9,17 @@ import { ParsedCat21 } from './types/parsed-cat21';
 
 jest.mock('./digital-artifacts-parser.service');
 
+/**
+ * Inscription body stub: getContent and getDataRaw over the same text, as a
+ * parsed uncompressed inscription returns them. BRC-20 detection reads the
+ * RAW body (getDataRaw), like OPI.
+ */
+const bodyOf = (text: string) => ({
+  getContent: () => Promise.resolve(text),
+  getDataRaw: () => new TextEncoder().encode(text),
+});
+
+
 describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cases', () => {
   let transactions: TransactionSimplePlus[];
 
@@ -23,7 +34,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve('{"invalidJson": true'), // Malformed JSON
+      ...bodyOf('{"invalidJson": true'), // Malformed JSON
     } as ParsedInscription;
 
     (DigitalArtifactsParserService.parse as jest.Mock).mockReturnValue([malformedJsonInscription]);
@@ -48,7 +59,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'text/plain',
       contentSize: 50,
       envelopeSize: 100,
-      getContent: () => Promise.resolve('plain text content'),
+      ...bodyOf('plain text content'),
     } as ParsedInscription;
 
     (DigitalArtifactsParserService.parse as jest.Mock).mockReturnValue([zeroFeeInscription]);
@@ -76,7 +87,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'text/plain',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve('inscription 1 content'),
+      ...bodyOf('inscription 1 content'),
     } as ParsedInscription;
 
     const duplicateInscription2: ParsedInscription = {
@@ -85,7 +96,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'text/plain',
       contentSize: 200,
       envelopeSize: 250,
-      getContent: () => Promise.resolve('inscription 2 content'),
+      ...bodyOf('inscription 2 content'),
     } as ParsedInscription;
 
     (DigitalArtifactsParserService.parse as jest.Mock).mockReturnValue([duplicateInscription1, duplicateInscription2]);
@@ -132,7 +143,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
         contentType: 'application/json',
         contentSize: 100,
         envelopeSize: 150,
-        getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BRC20', amt: '1000' })),
+        ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BRC20', amt: '1000' })),
       } as ParsedInscription,
       {
         type: DigitalArtifactType.Runestone,
@@ -215,7 +226,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'AAA', amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'AAAA', amt: '100' })),
     } as ParsedInscription;
 
     const brc20Mint2: ParsedInscription = {
@@ -224,7 +235,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'AAA', amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'AAAA', amt: '100' })),
     } as ParsedInscription;
 
     const brc20Mint3: ParsedInscription = {
@@ -233,7 +244,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BBB', amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BBBB', amt: '100' })),
     } as ParsedInscription;
 
     (DigitalArtifactsParserService.parse as jest.Mock)
@@ -257,7 +268,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
     ];
 
     const result = await DigitalArtifactAnalyserService.analyseTransactions(transactions);
-    expect(result.brc20.mostActiveMint).toBe('AAA'); // Most active ticker should be 'AAA'
+    expect(result.brc20.mostActiveMint).toBe('AAAA'); // Most active ticker should be 'AAAA'
     expect(result.amounts.brc20Mint).toBe(3);
   });
 
@@ -272,12 +283,12 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick, amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick, amt: '100' })),
     } as ParsedInscription);
 
-    // ONE tx, three mint artifacts: AAA once, BBB twice.
+    // ONE tx, three mint artifacts: AAAA once, BBBB twice.
     (DigitalArtifactsParserService.parse as jest.Mock)
-      .mockReturnValueOnce([makeMint('AAA'), makeMint('BBB'), makeMint('BBB')]);
+      .mockReturnValueOnce([makeMint('AAAA'), makeMint('BBBB'), makeMint('BBBB')]);
 
     // Local array on purpose: other tests read the shared `transactions`
     // variable positionally, so don't reassign it here.
@@ -290,8 +301,8 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
 
     const result = await DigitalArtifactAnalyserService.analyseTransactions(batchTx);
     expect(result.amounts.brc20Mint).toBe(3);                          // every mint artifact counted
-    expect(result.brc20.mostActiveMint).toBe('BBB');                   // BBB (2) beats AAA (1) within the tx
-    expect(result.brc20.brc20MintActivity).toEqual([['BBB', 2], ['AAA', 1]]);
+    expect(result.brc20.mostActiveMint).toBe('BBBB');                   // BBBB (2) beats AAAA (1) within the tx
+    expect(result.brc20.brc20MintActivity).toEqual([['BBBB', 2], ['AAAA', 1]]);
     expect(result.fees.brc20Mints).toBe(1000);                         // fee counted once per tx
   });
 
@@ -338,7 +349,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'XYZ', amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'XYZW', amt: '100' })),
     } as ParsedInscription;
 
     (DigitalArtifactsParserService.parse as jest.Mock).mockReturnValue([combinedArtifact]);
@@ -367,7 +378,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 100,
       envelopeSize: 150,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'AAA', amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'AAAA', amt: '100' })),
     } as ParsedInscription;
 
     const brc20Mint2: ParsedInscription = {
@@ -376,7 +387,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'application/json',
       contentSize: 200,
       envelopeSize: 300,
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BBB', amt: '100' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BBBB', amt: '100' })),
     } as ParsedInscription;
 
     const cat21Mint: ParsedCat21 = {
@@ -391,7 +402,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       .mockReturnValueOnce([brc20Mint2, cat21Mint]);
 
     const result = await DigitalArtifactAnalyserService.analyseTransactions([uniqueTransaction1, uniqueTransaction2]);
-    expect(result.brc20.mostActiveMint).toBe('AAA'); // First mint should be most active initially
+    expect(result.brc20.mostActiveMint).toBe('AAAA'); // First mint should be most active initially
     expect(result.amounts.brc20Mint).toBe(2); // Two mints should be counted
     expect(result.fees.brc20Mints).toBe(1300); // Sum of 500 and 800
 
@@ -406,7 +417,7 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
       contentType: 'text/plain',
       contentSize: 50,
       envelopeSize: 100,
-      getContent: () => Promise.resolve('content'),
+      ...bodyOf('content'),
     })) as ParsedInscription[];
 
     (DigitalArtifactsParserService.parse as jest.Mock).mockReturnValue(largeNumberOfArtifacts);

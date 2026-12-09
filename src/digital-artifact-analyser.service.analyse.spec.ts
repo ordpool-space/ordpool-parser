@@ -6,6 +6,17 @@ import { ParsedInscription } from "./types/parsed-inscription";
 import { ParsedRunestone } from "./types/parsed-runestone";
 import { ParsedSrc20 } from "./types/parsed-src20";
 
+/**
+ * Inscription body stub: getContent and getDataRaw over the same text, as a
+ * parsed uncompressed inscription returns them. BRC-20 detection reads the
+ * RAW body (getDataRaw), like OPI.
+ */
+const bodyOf = (text: string) => ({
+  getContent: () => Promise.resolve(text),
+  getDataRaw: () => new TextEncoder().encode(text),
+});
+
+
 
 describe('DigitalArtifactAnalyserService.analyse', () => {
 
@@ -38,7 +49,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'deploy', tick: 'ordi', max: '21000000' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'deploy', tick: 'ordi', max: '21000000' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(
@@ -54,7 +65,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'ordi', amt: '1000' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'ordi', amt: '1000' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(
@@ -70,7 +81,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'transfer', tick: 'ordi', amt: '500' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'transfer', tick: 'ordi', amt: '500' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(
@@ -88,7 +99,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'deploy', max: '1000' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'deploy', max: '1000' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(
@@ -104,7 +115,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(
@@ -120,7 +131,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'transfer', tick: 'ordi' })),
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'transfer', tick: 'ordi' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(
@@ -136,7 +147,7 @@ describe('DigitalArtifactAnalyserService.analyse', () => {
     const inscriptionArtifact = {
       type: DigitalArtifactType.Inscription,
       contentType: 'application/json',
-      getContent: () => Promise.resolve(JSON.stringify({ p: 'unsupported', op: 'deploy' })),
+      ...bodyOf(JSON.stringify({ p: 'unsupported', op: 'deploy' })),
     } as ParsedInscription;
     const { flags } = await DigitalArtifactAnalyserService.analyse(inscriptionArtifact);
     expect(flags).toBe(

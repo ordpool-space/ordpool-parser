@@ -92,19 +92,22 @@ describe('getBrc20Flaws', () => {
     expect(getBrc20Flaws(mint)).toEqual([]);
   });
 
-  it('should accept 5-byte tickers (enabled at block 837,090)', () => {
-    const deploy: BrC20Parsed = { p: 'brc-20', op: 'deploy', tick: 'abcde', max: '1000', lim: '100', dec: '8' };
-    expect(getBrc20Flaws(deploy)).toEqual([]);
+  it('should accept a 5-byte self-mint deploy from block 837,090 (OPI SELF_MINT_ACTIVATION_HEIGHTS)', () => {
+    const deploy = { p: 'brc-20', op: 'deploy', tick: 'abcde', max: '1000', lim: '100', dec: '8', self_mint: 'true' } as BrC20Deploy;
+    expect(getBrc20Flaws(deploy, 837_090)).toEqual([]);
+    expect(getBrc20Flaws(deploy, 837_089)).toEqual(['self_mint_required']);
+    const withoutSelfMint: BrC20Parsed = { p: 'brc-20', op: 'deploy', tick: 'abcde', max: '1000', lim: '100', dec: '8' };
+    expect(getBrc20Flaws(withoutSelfMint, 837_090)).toEqual(['self_mint_required']);
   });
 
-  it('should accept single-character tickers', () => {
+  it('should reject single-character tickers (OPI: 4 or 5 bytes)', () => {
     const mint: BrC20Parsed = { p: 'brc-20', op: 'mint', tick: 'X', amt: '100' };
-    expect(getBrc20Flaws(mint)).toEqual([]);
+    expect(getBrc20Flaws(mint)).toEqual(['invalid_ticker_length']);
   });
 
-  it('should accept tickers up to 20 characters (DB column limit)', () => {
+  it('should reject 20-character tickers (OPI: 4 or 5 bytes)', () => {
     const mint: BrC20Parsed = { p: 'brc-20', op: 'mint', tick: '12345678901234567890', amt: '100' };
-    expect(getBrc20Flaws(mint)).toEqual([]);
+    expect(getBrc20Flaws(mint)).toEqual(['invalid_ticker_length']);
   });
 
 
@@ -120,14 +123,14 @@ describe('getBrc20Flaws', () => {
     expect(getBrc20Flaws(mint)).toContain('missing_ticker');
   });
 
-  it('should detect missing ticker (empty string)', () => {
+  it('should flag an empty-string ticker as a wrong ticker length (it is a string to OPI)', () => {
     const mint: BrC20Parsed = { p: 'brc-20', op: 'mint', tick: '', amt: '100' };
-    expect(getBrc20Flaws(mint)).toContain('missing_ticker');
+    expect(getBrc20Flaws(mint)).toEqual(['invalid_ticker_length']);
   });
 
-  it('should detect missing ticker (whitespace only)', () => {
+  it('should flag a 3-space ticker as a wrong ticker length (OPI does not trim)', () => {
     const mint: BrC20Parsed = { p: 'brc-20', op: 'mint', tick: '   ', amt: '100' };
-    expect(getBrc20Flaws(mint)).toContain('missing_ticker');
+    expect(getBrc20Flaws(mint)).toEqual(['invalid_ticker_length']);
   });
 
   it('should detect missing ticker (not a string)', () => {
@@ -138,10 +141,9 @@ describe('getBrc20Flaws', () => {
 
   // -- ticker_too_long --
 
-  it('should detect ticker exceeding 20 characters', () => {
+  it('should flag a 21-character ticker as a wrong ticker length', () => {
     const mint: BrC20Parsed = { p: 'brc-20', op: 'mint', tick: '123456789012345678901', amt: '100' };
-    expect(getBrc20Flaws(mint)).toContain('ticker_too_long');
-    expect(getBrc20Flaws(mint)).not.toContain('missing_ticker');
+    expect(getBrc20Flaws(mint)).toEqual(['invalid_ticker_length']);
   });
 
 
@@ -157,14 +159,14 @@ describe('getBrc20Flaws', () => {
     expect(getBrc20Flaws(deploy)).toContain('missing_max_supply');
   });
 
-  it('should detect missing max supply (empty string)', () => {
+  it('should flag an empty-string max supply as invalid (OPI is_positive_decimal)', () => {
     const deploy: BrC20Deploy = { p: 'brc-20', op: 'deploy', tick: 'ordi', max: '', lim: '100', dec: '8' };
-    expect(getBrc20Flaws(deploy)).toContain('missing_max_supply');
+    expect(getBrc20Flaws(deploy)).toEqual(['invalid_max_supply']);
   });
 
-  it('should detect missing max supply (whitespace only)', () => {
+  it('should flag a whitespace max supply as invalid (OPI is_positive_decimal)', () => {
     const deploy: BrC20Deploy = { p: 'brc-20', op: 'deploy', tick: 'ordi', max: '  ', lim: '100', dec: '8' };
-    expect(getBrc20Flaws(deploy)).toContain('missing_max_supply');
+    expect(getBrc20Flaws(deploy)).toEqual(['invalid_max_supply']);
   });
 
   it('should detect missing max supply (not a string)', () => {
@@ -190,9 +192,9 @@ describe('getBrc20Flaws', () => {
     expect(getBrc20Flaws(mint)).toContain('missing_amount');
   });
 
-  it('should detect missing amount on mint (empty string)', () => {
+  it('should flag an empty-string amount on mint as invalid (OPI is_positive_decimal)', () => {
     const mint: BrC20Mint = { p: 'brc-20', op: 'mint', tick: 'ordi', amt: '' };
-    expect(getBrc20Flaws(mint)).toContain('missing_amount');
+    expect(getBrc20Flaws(mint)).toEqual(['invalid_amount']);
   });
 
   it('should detect missing amount on transfer (undefined)', () => {
@@ -200,9 +202,9 @@ describe('getBrc20Flaws', () => {
     expect(getBrc20Flaws(transfer)).toContain('missing_amount');
   });
 
-  it('should detect missing amount on transfer (whitespace only)', () => {
+  it('should flag a whitespace amount on transfer as invalid (OPI is_positive_decimal)', () => {
     const transfer: BrC20Transfer = { p: 'brc-20', op: 'transfer', tick: 'ordi', amt: '  ' };
-    expect(getBrc20Flaws(transfer)).toContain('missing_amount');
+    expect(getBrc20Flaws(transfer)).toEqual(['invalid_amount']);
   });
 
   it('should detect missing amount (not a string)', () => {
@@ -253,9 +255,9 @@ describe('getBrc20Flaws', () => {
     expect(getBrc20Flaws(deploy)).not.toContain('invalid_decimals');
   });
 
-  it('should skip dec validation when dec is empty string', () => {
+  it('should flag dec as an empty string (OPI is_positive_integer rejects "")', () => {
     const deploy: BrC20Deploy = { p: 'brc-20', op: 'deploy', tick: 'ordi', max: '21000000', lim: '1000', dec: '' };
-    expect(getBrc20Flaws(deploy)).not.toContain('invalid_decimals');
+    expect(getBrc20Flaws(deploy)).toEqual(['invalid_decimals']);
   });
 
 

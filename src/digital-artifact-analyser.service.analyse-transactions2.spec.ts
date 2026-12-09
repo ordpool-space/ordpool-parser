@@ -8,6 +8,17 @@ import { ParsedSrc20 } from './types/parsed-src20';
 
 jest.mock('./digital-artifacts-parser.service');
 
+/**
+ * Inscription body stub: getContent and getDataRaw over the same text, as a
+ * parsed uncompressed inscription returns them. BRC-20 detection reads the
+ * RAW body (getDataRaw), like OPI.
+ */
+const bodyOf = (text: string) => ({
+  getContent: () => Promise.resolve(text),
+  getDataRaw: () => new TextEncoder().encode(text),
+});
+
+
 describe('DigitalArtifactAnalyserService', () => {
   let transactions: TransactionSimplePlus[];
 
@@ -37,7 +48,7 @@ describe('DigitalArtifactAnalyserService', () => {
         contentType: 'text/plain',
         contentSize: 150,
         envelopeSize: 200,
-        getContent: () => Promise.resolve('test content'),
+        ...bodyOf('test content'),
       } as ParsedInscription,
       {
         type: DigitalArtifactType.Inscription,
@@ -45,7 +56,7 @@ describe('DigitalArtifactAnalyserService', () => {
         contentType: 'application/json',
         contentSize: 200,
         envelopeSize: 300,
-        getContent: () => Promise.resolve(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BRC20', amt: '1000' })),
+        ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick: 'BRC20', amt: '1000' })),
       } as ParsedInscription,
     ];
 
