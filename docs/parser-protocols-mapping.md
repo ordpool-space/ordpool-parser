@@ -89,6 +89,12 @@ Rows whose code lives in the ordpool backend (OTS calendar API and poller, the B
 
 | ID | Source (citation) | Value | Our code | Variants | Status | Ref | Test |
 |---|---|---|---|---|---|---|---|
+| OTS-01 | `HEADER_MAGIC`, 31 bytes, `\x00OpenTimestamps\x00\x00Proof\x00` + 8 magic bytes (core/timestamp.py:276) | `HEADER_MAGIC` | `OTS_HEADER_MAGIC`, checked by `parseOtsFile` and `looksLikeOts`, cited as timestamp.py:276 (src/ots/ots-parser.service.ts) | all | match | C-30 | `src/mapping/parser-protocols/ots.contract.spec.ts` |
+| OTS-03 | `MAX_VARUINT_BYTES = 9`, `read_varuint` (core/serialize.py:192-206); `TimeAttestation.MAX_HEIGHT = 2**32 - 1`, "Block height too large" (core/notary.py:29, :72-73) | `9 bytes, MAX_HEIGHT 2**32 - 1` | `readVaruint` accumulates by multiplication over at most 9 bytes, no 32-bit wrap; `readAttestationHeight` rejects heights above 2^32 - 1 (src/ots/ots-parser.service.ts) | all | match | B-61 | `src/mapping/parser-protocols/ots.contract.spec.ts` |
+| OTS-04 | `OpKECCAK256`, tag 0x67, `Cryptodome.Hash.keccak.new(digest_bits=256)` (core/op.py:353-361) | `keccak256 = 0x67` | `applyOp` hashes with `keccak256` (src/lib/keccak256.ts: Keccak-f[1600], rate 136, padding 0x01) | all | match | B-61 | `src/mapping/parser-protocols/ots.contract.spec.ts` |
+| OTS-05 | `MAX_RESULT_LENGTH = 4096`, `MAX_MSG_LENGTH = 4096`, binary op argument `min_len=1`, hexlify `MAX_MSG_LENGTH = 2048` (core/op.py:41, :60, :219, :267) | `min_len 1, msg 4096, hexlify 2048` | append/prepend argument 0 to 4096 bytes (`readVarbytes`); no message-length or hexlify limit (src/ots/ots-parser.service.ts) | all | deliberate | D-26 | `src/mapping/parser-protocols/ots.contract.spec.ts` |
+| OTS-06 | recursion limit 256, raised at depth 256; duplicate op under one node raises (core/timestamp.py:131-183) | `recursion 256, no duplicate ops` | `MAX_RECURSION = 256` checked as `depth > 256`, so 256 nested ops parse; duplicate ops accepted (src/ots/ots-parser.service.ts) | all | deliberate | D-26 | `src/mapping/parser-protocols/ots.contract.spec.ts` |
+| OTS-08 | `MAX_PAYLOAD_SIZE = 8192`, attestation payload `assert_eof`, `MAX_URI_LENGTH = 1000`, `ALLOWED_URI_CHARS` (core/notary.py:26-29, :77-101, :175-196) | `assert_eof, URI 1000, URI charset` | attestation payload read up to 8192 bytes; no end-of-payload, URI length or URI charset check; heights bounded as OTS-03 (src/ots/ots-parser.service.ts) | all | deliberate | D-26 | `src/mapping/parser-protocols/ots.contract.spec.ts` |
 
 ## Bitmap
 

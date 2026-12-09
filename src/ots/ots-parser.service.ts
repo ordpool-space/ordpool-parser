@@ -1,4 +1,5 @@
 import { bytesToHex } from '../lib/conversions';
+import { keccak256 } from '../lib/keccak256';
 import { ripemd160 } from '../lib/ripemd160';
 import {
   FileHashAlgo,
@@ -8,6 +9,23 @@ import {
   OtsOp,
   ParsedOtsFile,
 } from './parsed-ots';
+
+/** python-opentimestamps `MAX_VARUINT_BYTES` (core/serialize.py:192). */
+const MAX_VARUINT_BYTES = 9;
+
+/**
+ * `TimeAttestation.MAX_HEIGHT = 2**32 - 1`; a larger block height is a
+ * DeserializationError ("Block height too large", core/notary.py:29, :72-73).
+ */
+const MAX_ATTESTATION_HEIGHT = 2 ** 32 - 1;
+
+function readAttestationHeight(r: OtsReader): number {
+  const height = r.readVaruint();
+  if (height > MAX_ATTESTATION_HEIGHT) {
+    throw new Error(`OTS: block height too large; ${height} > ${MAX_ATTESTATION_HEIGHT}`);
+  }
+  return height;
+}
 
 /**
  * Streaming reader for the .ots binary format. Wraps a Uint8Array with a
@@ -41,18 +59,26 @@ class OtsReader {
     return out;
   }
 
-  /** LEB128 unsigned varint. */
+  /**
+   * LEB128 unsigned varint of at most 9 bytes, as python-opentimestamps reads
+   * it (`MAX_VARUINT_BYTES = 9`, core/serialize.py:195-208). Accumulated with
+   * multiplication, not 32-bit bit operators, so values at or above 2^32 are
+   * read as themselves instead of wrapping. Above 2^53 a JS number loses
+   * precision; every caller bounds the value far below that (lengths by
+   * their max, heights by `MAX_ATTESTATION_HEIGHT`).
+   */
   readVaruint(): number {
     let value = 0;
-    let shift = 0;
-    while (true) {
+    let factor = 1;
+    for (let i = 0; i < MAX_VARUINT_BYTES; i++) {
       const b = this.readByte();
-      value |= (b & 0x7f) << shift;
-      if ((b & 0x80) === 0) break;
-      shift += 7;
-      if (shift > 35) throw new Error('OTS: varuint overflow');
+      value += (b & 0x7f) * factor;
+      if ((b & 0x80) === 0) {
+        return value;
+      }
+      factor *= 128;
     }
-    return value >>> 0;   // ensure unsigned
+    throw new Error(`OTS: varuint exceeds ${MAX_VARUINT_BYTES} bytes`);
   }
 
   readVarbytes(maxLen = 8192): Uint8Array {
@@ -73,7 +99,7 @@ class OtsReader {
 
 /**
  * 31-byte header magic at the start of every .ots file.
- * Source: python-opentimestamps `core/timestamp.py:273`.
+ * Source: python-opentimestamps `core/timestamp.py:276`.
  */
 export const OTS_HEADER_MAGIC = new Uint8Array([
   0x00, 0x4f, 0x70, 0x65, 0x6e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x73, 0x00,
@@ -217,17 +243,17 @@ function readAttestation(r: OtsReader): OtsAttestation {
   switch (tagHex) {
     case ATTESTATION_TAG.bitcoin: {
       const sub = new OtsReader(payload);
-      const height = sub.readVaruint();
+      const height = readAttestationHeight(sub);
       return { kind: 'bitcoin', height };
     }
     case ATTESTATION_TAG.litecoin: {
       const sub = new OtsReader(payload);
-      const height = sub.readVaruint();
+      const height = readAttestationHeight(sub);
       return { kind: 'litecoin', height };
     }
     case ATTESTATION_TAG.ethereum: {
       const sub = new OtsReader(payload);
-      const height = sub.readVaruint();
+      const height = readAttestationHeight(sub);
       return { kind: 'ethereum', height };
     }
     case ATTESTATION_TAG.pending: {
@@ -263,7 +289,8 @@ async function applyOp(op: OtsOp, msg: Uint8Array): Promise<Uint8Array> {
       // hello-world.txt.ots example use this.
       return ripemd160(msg);
     case 'keccak256':
-      throw new Error('OTS: KECCAK256 not yet implemented in this verifier');
+      // OpKECCAK256: Cryptodome keccak, digest_bits=256 (core/op.py:353-361).
+      return keccak256(msg);
     case 'reverse': {
       const out = new Uint8Array(msg.length);
       for (let i = 0; i < msg.length; i++) out[i] = msg[msg.length - 1 - i];
@@ -332,8 +359,8 @@ async function readNode(r: OtsReader, msg: Uint8Array, depth: number): Promise<O
  * via WebCrypto's SubtleCrypto.digest -- the only zero-dep hash function
  * available in both Node 19+ and modern browsers.
  *
- * @throws on bad magic, unknown file-hash op, malformed binary, or hashing-
- *   not-implemented for an op (RIPEMD160 / KECCAK256 in some chains).
+ * @throws on bad magic, unknown file-hash op, malformed binary, or an
+ *   attestation height above 2^32 - 1.
  */
 export async function parseOtsFile(bytes: Uint8Array): Promise<ParsedOtsFile> {
   const r = new OtsReader(bytes);
