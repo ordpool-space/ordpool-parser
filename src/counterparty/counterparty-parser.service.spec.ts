@@ -310,8 +310,11 @@ describe('CounterpartyParserService', () => {
       expect(data[data.length - 1]).toBe(0x00);
     });
 
-    // Rock-Paper-Scissors game commitment (3-byte CBOR payload)
-    it('should parse a rps (type 80)', () => {
+    // The OP_RETURN decrypts to "CNTRPRTYP2SH" (block 910649). P2SH encoding is
+    // disabled from 902000 (protocol_changes.json p2sh_disabled), so
+    // counterparty-core also reads the 4 bytes "P2SH" as message data: type
+    // byte 0x50 = 80 (rps) and the message "2SH".
+    it('should parse the literal P2SH marker after p2sh_disabled as type 80 (rps) with message "2SH"', () => {
       const txn = readTransaction('58de8f604b563904ee76dd784003feacd87256cda014d3ad5e84610f54b2b22c');
       const result = CounterpartyParserService.parse(txn)!;
       expect(result.messageTypeId).toBe(80);

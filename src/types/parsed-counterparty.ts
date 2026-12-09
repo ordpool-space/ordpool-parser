@@ -29,8 +29,9 @@ export type CounterpartyMessageType =
                          //      NOT generic asset destruction (that is type 110 'destroy').
                          //      Send BTC to 1CounterpartyXXXXXXXXXXXXXXXUWLpVr to mint XCP
                          //      at burned x time-decay multiplier (1500 -> 1000). Burn window
-                         //      was strictly blocks 278,310-283,810; sends after that earn 0
-                         //      and the indexer marks them "too late".
+                         //      was strictly blocks 278,310-283,810; on mainnet only the txids
+                         //      listed in counterparty-core's mainnet_burns.csv earned XCP, every
+                         //      other send to that address is an invalid burn.
   | 'cancel'             // 70 — Cancel open order/bet
   | 'rps'                // 80 — Rock-Paper-Scissors
   | 'rps_resolve'        // 81 — Reveal RPS choice
@@ -46,11 +47,17 @@ export type CounterpartyMessageType =
  * How the Counterparty data was encoded in the Bitcoin transaction.
  *
  * - 'opreturn' / 'multisig' / 'p2tr': CNTRPRTY-prefixed message data (the common case).
+ * - 'pubkeyhash': the data rides, ARC4-encrypted and length-prefixed, in the
+ *   20-byte hash of a P2PKH output (the OP_CHECKSIG branch of counterparty-core's
+ *   parse_vout).
+ * - 'p2sh': the outputs signal "P2SH" and the message rides in the input
+ *   scriptSigs (P2SH data encoding, blocks 585538 to 901999).
  * - 'destination': no message data on chain, classified by sending BTC to a hardcoded
  *   Counterparty address. Used by the proof-of-burn protocol (Jan-Feb 2014):
- *   any output to 1CounterpartyXXXXXXXXXXXXXXXUWLpVr (mainnet UNSPENDABLE) is a burn.
+ *   a payment to 1CounterpartyXXXXXXXXXXXXXXXUWLpVr (mainnet UNSPENDABLE) whose
+ *   txid is listed in counterparty-core's mainnet_burns.csv is a burn.
  */
-export type CounterpartyEncoding = 'opreturn' | 'multisig' | 'p2tr' | 'destination';
+export type CounterpartyEncoding = 'opreturn' | 'multisig' | 'pubkeyhash' | 'p2sh' | 'p2tr' | 'destination';
 
 export interface ParsedCounterparty extends DigitalArtifact {
 

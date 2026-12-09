@@ -1,0 +1,13 @@
+{
+  "source": "https://api.counterparty.io:4000/v2/transactions/58de8f604b563904ee76dd784003feacd87256cda014d3ad5e84610f54b2b22c",
+  "captured": "2026-12-09",
+  "result": {
+    "tx_hash": "58de8f604b563904ee76dd784003feacd87256cda014d3ad5e84610f54b2b22c",
+    "block_index": 910649,
+    "transaction_type": "rps",
+    "data": "50325348",
+    "valid": true,
+    "destination": null,
+    "source": "3EKVjD52ofCn5BYagVrD7bjMnL3wqKe2vb"
+  }
+}

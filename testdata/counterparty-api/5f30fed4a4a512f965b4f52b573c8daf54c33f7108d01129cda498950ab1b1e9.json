@@ -1,0 +1,13 @@
+{
+  "source": "https://api.counterparty.io:4000/v2/transactions/5f30fed4a4a512f965b4f52b573c8daf54c33f7108d01129cda498950ab1b1e9",
+  "captured": "2026-12-09",
+  "result": {
+    "tx_hash": "5f30fed4a4a512f965b4f52b573c8daf54c33f7108d01129cda498950ab1b1e9",
+    "block_index": 699948,
+    "transaction_type": "mpma",
+    "data": "03000100f879ed260850d601b380662cf6a8b4f3d87bc7c74001e71f7e0595e3800000000000000060200000038c2c936de00000000000000050100079c7f382c0bb40000000000000004800",
+    "valid": true,
+    "destination": null,
+    "source": "13hKpPhrHo1HzMjbbokgebxaKVtB1vKnmZ"
+  }
+}
