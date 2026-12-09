@@ -84,6 +84,8 @@ Rows whose code lives in the ordpool backend (OTS calendar API and poller, the B
 
 | ID | Source (citation) | Value | Our code | Variants | Status | Ref | Test |
 |---|---|---|---|---|---|---|---|
+| LAB-01 | `input.witness.len() >= 3`, `witness[2].len() == 4129`, a 32-byte window equal to the NUMS key; the payload is the whole control block (src/inscriptions/envelope.rs:119-140) | `4129 bytes, NUMS key` | `hasLabitbu`: witness[2] of 8258 hex chars and `includes` of the key's hex, which can match at an odd nibble offset (src/labitbu/labitbu-parser.service.helper.ts) | all | deliberate | D-25 | `src/mapping/parser-protocols/labitbu.contract.spec.ts` |
+| LAB-02 | `first_pathology_height` mainnet 908070 (src/chain.rs:70-76); lower bound only (src/index/updater/inscription_updater.rs:84-87) | `908070, no upper bound` | `LABITBU_FIRST_HEIGHT`, `isLabitbuRange`; `DigitalArtifactsParserService` passes the tx's confirmation height, unconfirmed counts as in range (src/labitbu/labitbu-parser.service.helper.ts) | mainnet; regtest 120, signet 270000, testnet 5000000, testnet4 100000 n/a | match | B-57 | `src/mapping/parser-protocols/labitbu.contract.spec.ts` |
 
 ## BRC-20
 
