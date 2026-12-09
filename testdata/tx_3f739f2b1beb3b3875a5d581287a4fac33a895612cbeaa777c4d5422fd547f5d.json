@@ -1,0 +1,54 @@
+{
+    "txid": "3f739f2b1beb3b3875a5d581287a4fac33a895612cbeaa777c4d5422fd547f5d",
+    "version": 2,
+    "locktime": 21,
+    "vin": [
+        {
+            "txid": "6dfb21ef266fc4e59065837b9ca64c0cbb954acdc5ed28bb764ba482dd7dc287",
+            "vout": 1,
+            "prevout": {
+                "scriptpubkey": "a914b30e8613184ec04b67666df8be06868534e6b8fc87",
+                "scriptpubkey_asm": "OP_HASH160 OP_PUSHBYTES_20 b30e8613184ec04b67666df8be06868534e6b8fc OP_EQUAL",
+                "scriptpubkey_type": "p2sh",
+                "scriptpubkey_address": "3J1nH1QQ1TvttqH84xcjxFYo3TcWJpZ3yc",
+                "value": 38139
+            },
+            "scriptsig": "160014d8cc8f398ad28538f983faad79d3c4c7957b7c6d",
+            "scriptsig_asm": "OP_PUSHBYTES_22 0014d8cc8f398ad28538f983faad79d3c4c7957b7c6d",
+            "witness": [
+                "304402202a6498e50abeedd779ccd85c6172e5d0d3ff179ff23f47419395ceb6c20bf14a02207c14440be44c8ff2274600e285833f11249bdcdebaaa3c1e5a334fce93a1b51501",
+                "036968c2cf03157df96da964aad96db58a72c69b941ac1558dd11395b32428dd6d"
+            ],
+            "is_coinbase": false,
+            "sequence": 4294967295,
+            "inner_redeemscript_asm": "OP_0 OP_PUSHBYTES_20 d8cc8f398ad28538f983faad79d3c4c7957b7c6d"
+        }
+    ],
+    "vout": [
+        {
+            "scriptpubkey": "5120129c81364362a9daab7fcb8f6aa2712b7dd0bf832d7dc8f2b53057d7b22292a0",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 129c81364362a9daab7fcb8f6aa2712b7dd0bf832d7dc8f2b53057d7b22292a0",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1pz2wgzdjrv25a42mlew8k4gn39d7ap0ur947u3u44xpta0v3zj2sqwryse4",
+            "value": 546
+        },
+        {
+            "scriptpubkey": "a914b30e8613184ec04b67666df8be06868534e6b8fc87",
+            "scriptpubkey_asm": "OP_HASH160 OP_PUSHBYTES_20 b30e8613184ec04b67666df8be06868534e6b8fc OP_EQUAL",
+            "scriptpubkey_type": "p2sh",
+            "scriptpubkey_address": "3J1nH1QQ1TvttqH84xcjxFYo3TcWJpZ3yc",
+            "value": 37239
+        }
+    ],
+    "size": 258,
+    "weight": 705,
+    "sigops": 1,
+    "fee": 354,
+    "status": {
+        "confirmed": true,
+        "block_height": 905110,
+        "block_hash": "00000000000000000001c8f1ed0e8de3a5536c6f754d30568ae2129c7e4179fb",
+        "block_time": 1752258196
+    },
+    "isOtsCommit": false
+}

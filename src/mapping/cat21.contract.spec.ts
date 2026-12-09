@@ -1,6 +1,12 @@
 import { readTransaction } from '../../testdata/test.helper';
-import { CATEGORY_RANGES, deriveCategory } from '../cat21/cat21-category';
+import { getCatColorCategory } from '../cat21/cat-color-category';
+import { CATEGORIES, CATEGORY_RANGES, deriveCategory } from '../cat21/cat21-category';
+import { createCatHash } from '../cat21/cat21-parser.service.helper';
 import { Cat21ParserService } from '../cat21/cat21-parser.service';
+import { MooncatParser } from '../cat21/mooncat-parser';
+import { feeRateToColor } from '../cat21/mooncat-parser.colors';
+import { RGBToHSL } from '../cat21/mooncat-parser.helper';
+import { hexToBytes } from '../lib/conversions';
 import { scoreAndRank } from '../rarity/open-rarity';
 
 /**
@@ -16,6 +22,26 @@ const CATS: [number, string][] = [
   [1000, '411d3127ca98b01620d3aa7fbdf4ed818fa62b474cb0ffed39d0eacca59125d7'],
   [10000, '31ff34185058de9ca4c1c7d720bf83fd9482f54b8e4a1c1ed18c2f7e1b87abd9'],
 ];
+
+/**
+ * Mainnet cats with the trait under test. Number from cat21-ord; each
+ * `testdata/tx_<txid>.json` is fetched from api.ordpool.space.
+ */
+const DIAMOND_CROWN_63726 = '843c5e43f248b82f39655424d1c0e9220f3a89f0452f43248c094b37b162a34b';
+const GOLD_CROWN_3D_63744 = '0b2054579064f5564defd315e8311f10001c6272eba89a10872a19c365572718';
+const NOUNS_GUAVA_63728 = 'cf200b2f498fff1ee874018006efd5255284db272a280968a2fb8aa46f49faf7';
+const NOUNS_RED_63730 = '3f739f2b1beb3b3875a5d581287a4fac33a895612cbeaa777c4d5422fd547f5d';
+const COOL_RED_LASER_63715 = 'f805e1625434670810ba61a35291d6b1bdd2e38cc430b6084e70f48f149ddf97';
+const COOL_ORANGE_LASER_63751 = 'f606e93c310a9d5b3ba6f997632439fa12142656628b27969f8284e12d1d01e7';
+
+/** The cat hash bytes of a fixture cat: SHA256(txid || blockhash). */
+function catBytes(txid: string): Uint8Array {
+  const tx = readTransaction(txid);
+  if (!tx.status.block_hash) {
+    throw new Error(`unconfirmed fixture ${txid}`);
+  }
+  return hexToBytes(createCatHash(tx.txid, tx.status.block_hash));
+}
 
 function traitsOf(txid: string) {
   const traits = Cat21ParserService.parse(readTransaction(txid))?.getTraits();
@@ -66,5 +92,125 @@ describe('cat21 mapping contracts', () => {
 
   it('MISS-03: a negative (cursed) cat number derives sub1, the consumer filters negatives', () => {
     expect(deriveCategory(-1)).toBe('sub1');
+  });
+  // D-14: docs and comments that say less or other than the frozen parser.
+  // The parser is the truth; each test pins what it does.
+
+  it('TR-02: a genesis cat gets a fixed palette instead of catColors, picked by bit 7 of byte 1', () => {
+    const bytes = catBytes(CATS[0][1]);
+    expect([bytes[0], bytes[1]]).toEqual([79, 152]);
+    expect(traitsOf(CATS[0][1]).catColors).toEqual(['#555555', '#d3d3d3', '#ffffff', '#aaaaaa', '#ff9999']);
+    // cat #1000 paid 69.x sat/vB: the fire override paints slots 1 to 3.
+    expect(traitsOf(CATS[3][1]).catColors).toEqual(['#ff0000', '#ffa500', '#ffff00', '#f5e470', '#f8b2a0']);
+  });
+
+  it('TR-04: designIndex is byte 1 mod 128, and byte 1 >= 128 sets inverted', () => {
+    expect([catBytes(COOL_RED_LASER_63715)[1], traitsOf(COOL_RED_LASER_63715).designIndex]).toEqual([199, 71]);
+    expect([catBytes(GOLD_CROWN_3D_63744)[1], traitsOf(GOLD_CROWN_3D_63744).designIndex]).toEqual([77, 77]);
+    // inverted shows in the Whitepaper background order (TR-09): white first.
+    expect(traitsOf(COOL_RED_LASER_63715).backgroundColors[0]).toBe('#ffffff');
+  });
+
+  it('TR-09: backgroundColors come from the dark palette of bytes 2-4, ordered by inverted', () => {
+    // Whitepaper, inverted: ['#ffffff', dark2]. The same dark2 is a Cool glasses shade.
+    const t = traitsOf(COOL_RED_LASER_63715);
+    expect(t.background).toBe('Whitepaper');
+    expect(t.backgroundColors).toEqual(['#ffffff', '#332700']);
+    expect(t.glassesColors[2]).toBe('#332700');
+    // Block9, not inverted: [dark2, dark3, dark4, orange shades].
+    expect(traitsOf(CATS[2][1]).backgroundColors).toEqual(['#331600', '#261100', '#190b00', '#ff9900', '#ffad33', '#cc7a00']);
+  });
+
+  it('TR-10: a crown sits on byte 7 = 120-145; Diamond on an Orange background, else Gold', () => {
+    expect([catBytes(DIAMOND_CROWN_63726)[7], traitsOf(DIAMOND_CROWN_63726).background, traitsOf(DIAMOND_CROWN_63726).crown])
+      .toEqual([142, 'Orange', 'Diamond']);
+    expect([catBytes(GOLD_CROWN_3D_63744)[7], traitsOf(GOLD_CROWN_3D_63744).background, traitsOf(GOLD_CROWN_3D_63744).crown])
+      .toEqual([134, 'Cyberpunk', 'Gold']);
+    expect([catBytes(CATS[1][1])[7], traitsOf(CATS[1][1]).crown]).toEqual([250, 'None']);
+  });
+
+  it('TR-11: 3D (52-77) and Nouns (78-153) need no laser eyes; Cool (26-51) comes with them', () => {
+    const row = (txid: string) => {
+      const t = traitsOf(txid);
+      return [catBytes(txid)[8], t.laserEyes, t.glasses];
+    };
+    expect(row(GOLD_CROWN_3D_63744)).toEqual([70, 'None', '3D']);
+    expect(row(NOUNS_RED_63730)).toEqual([145, 'None', 'Nouns']);
+    expect(row(COOL_RED_LASER_63715)).toEqual([28, 'Red', 'Cool']);
+    // cat #1000: byte 8 = 82 is in the Nouns range, but the cat has laser eyes.
+    expect(row(CATS[3][1])).toEqual([82, 'Red', 'None']);
+  });
+
+  it('TR-12: Cool glasses take the dark palette of bytes 2-4, Nouns their first color from a byte 8 sub-range', () => {
+    expect(traitsOf(COOL_RED_LASER_63715).glassesColors).toEqual(['#000000', '#261d00', '#332700', '#4d3b00']);
+    expect(traitsOf(GOLD_CROWN_3D_63744).glassesColors).toEqual(['#ffffff', '#328dfd', '#fd3232']);
+    // byte 8 = 101: guava (98-101). byte 8 = 145: past the last sub-range, the default red.
+    expect([catBytes(NOUNS_GUAVA_63728)[8], traitsOf(NOUNS_GUAVA_63728).glassesColors]).toEqual([101, ['#e8705b', '#ffffff', '#000000']]);
+    expect([catBytes(NOUNS_RED_63730)[8], traitsOf(NOUNS_RED_63730).glassesColors]).toEqual([145, ['#f3322c', '#ffffff', '#000000']]);
+  });
+
+  it('TR-14: fee rate 420.x pins the saturation to 42.0, and the palette mixes hues', () => {
+    // Pure helpers, run on cat #1's real cat hash.
+    expect(feeRateToColor(420.5, 220).saturation).toBe(42);
+    const tx = readTransaction(CATS[1][1]);
+    const hash = createCatHash(tx.txid, tx.status.block_hash ?? '');
+    expect(MooncatParser.parse(hash, 420.5).traits.catColors).toEqual(['#4815b3', '#912b66', '#466125', '#40db7f', '#2d922a']);
+  });
+
+  it('TR-15: the saturation spans 0.75 to 1.0 over the seed byte', () => {
+    expect([feeRateToColor(10, 0).saturation, feeRateToColor(10, 255).saturation]).toEqual([0.75, 1]);
+  });
+
+  it('COL-03: a genesis cat lands in the white or black bucket, never none', () => {
+    const tx = readTransaction(CATS[0][1]);
+    // Genesis wins over the fee rate; byte 1 = 152 >= 128 gives white.
+    expect(getCatColorCategory(tx.txid, tx.status.block_hash ?? '', 1)).toBe('white');
+  });
+
+  it('RAR-12: genesis is byte 0 = 79, a trait any cat can carry', () => {
+    const all = [...CATS.map(([, txid]) => txid), DIAMOND_CROWN_63726, GOLD_CROWN_3D_63744, NOUNS_GUAVA_63728,
+      NOUNS_RED_63730, COOL_RED_LASER_63715, COOL_ORANGE_LASER_63751];
+    expect(all.map(txid => [catBytes(txid)[0] === 79, traitsOf(txid).genesis]))
+      .toEqual(all.map((_, i) => (i === 0 ? [true, true] : [false, false])));
+  });
+
+  it('RAR-04: without a tiebreaker, tied tokens keep the input order and share a rank', () => {
+    const result = scoreAndRank([
+      { id: 'b', attrs: { crown: 'x' } },
+      { id: 'a', attrs: { crown: 'x' } },
+    ]);
+    expect(result.map(r => [r.id, r.rank])).toEqual([['b', 1], ['a', 1]]);
+  });
+
+  it('M-03: attribute values are counted case-sensitively', () => {
+    // 'Gold' and 'gold' are two values, 1 bit each; OpenRarity would merge them into one (0 bits).
+    const result = scoreAndRank([
+      { id: 'a', attrs: { crown: 'Gold' } },
+      { id: 'b', attrs: { crown: 'gold' } },
+    ]);
+    expect(result.map(r => r.bits)).toEqual([1, 1]);
+  });
+
+  it('CAT-04: the band starts the cat21.space frontend copies', () => {
+    expect(CATEGORIES.map(c => CATEGORY_RANGES[c][0])).toEqual([0, 1, 1000, 10000, 50000, 100000, 250000, 500000]);
+  });
+
+  it('M-11: deriveCategory in src/cat21/cat21-category.ts maps every band start to its band', () => {
+    expect(CATEGORIES.map(c => deriveCategory(CATEGORY_RANGES[c][0]))).toEqual([...CATEGORIES]);
+  });
+
+  it('MISS-08: laser eyes come in Orange too (byte 5 = 0-50)', () => {
+    expect([catBytes(COOL_ORANGE_LASER_63751)[5], traitsOf(COOL_ORANGE_LASER_63751).laserEyes]).toEqual([25, 'Orange']);
+  });
+
+  it('MISS-09: catColors c5 sits at hue (h + 320) % 360, not on the body hue', () => {
+    // cat #1: c3 #e2c104 has hue 51, c5 #fdad9b has hue 11 = (51 + 320) % 360.
+    const colors = traitsOf(CATS[1][1]).catColors;
+    expect(colors).toEqual(['#322b01', '#645602', '#e2c104', '#fce669', '#fdad9b']);
+    const hue = (hex: string) => {
+      const [r, g, b] = hexToBytes(hex.slice(1));
+      return Math.round(RGBToHSL(r, g, b)[0]);
+    };
+    expect([hue(colors[2]), hue(colors[4])]).toEqual([51, 11]);
   });
 });

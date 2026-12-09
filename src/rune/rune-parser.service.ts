@@ -6,6 +6,7 @@ import {
   commitmentHasAtLeast6Confirmations,
   isReservedRuneName,
   isRuneNameUnlocked,
+  isTaprootPrevoutType,
   isValidRuneName,
   removeSpacers,
   RuneFlaw,
@@ -170,10 +171,7 @@ export class RuneParserService {
     }
 
     // 7. Check if the input being spent was a Taproot output
-    const isTaprootOutput = commitmentVin.prevout?.scriptpubkey_type === 'v1_p2tr' ||
-      commitmentVin.prevout?.scriptpubkey_type === 'unknown';
-
-    if (!isTaprootOutput) {
+    if (!isTaprootPrevoutType(commitmentVin.prevout?.scriptpubkey_type)) {
       return RuneFlaw.INPUT_NOT_TAPROOT;
     }
 

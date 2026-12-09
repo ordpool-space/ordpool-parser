@@ -149,6 +149,18 @@ export function commitmentHasAtLeast6Confirmations(transactionBlockHeight: numbe
 }
 
 /**
+ * Whether the output spent by the commitment input counts as taproot.
+ * ord requires `script_pub_key.is_p2tr()` (rune_updater.rs:438-445). We also
+ * accept esplora's `unknown` type (other witness versions, non-standard
+ * scripts): a recorded leniency, see docs/runes-mapping.md row IDX-06.
+ *
+ * @param scriptpubkeyType - esplora's `prevout.scriptpubkey_type`
+ */
+export function isTaprootPrevoutType(scriptpubkeyType: string | undefined): boolean {
+  return scriptpubkeyType === 'v1_p2tr' || scriptpubkeyType === 'unknown';
+}
+
+/**
  * Returns true, if the given runestone is a mint for the only hardcoded rune UNCOMMON•GOODS, false otherwise
  */
 export function isUncommonGoodsMint(runestone: RunestoneSpec) {

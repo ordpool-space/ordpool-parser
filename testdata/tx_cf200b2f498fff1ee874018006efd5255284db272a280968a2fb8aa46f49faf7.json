@@ -1,0 +1,59 @@
+{
+    "txid": "cf200b2f498fff1ee874018006efd5255284db272a280968a2fb8aa46f49faf7",
+    "version": 2,
+    "locktime": 21,
+    "vin": [
+        {
+            "txid": "b2329248752583a4738cfc9fe0c29e921a32923332a7bcd6a52b04b5c34fd557",
+            "vout": 0,
+            "prevout": {
+                "scriptpubkey": "00143e8aab08d45473690c9914a6682172fc13c43bef",
+                "scriptpubkey_asm": "OP_0 OP_PUSHBYTES_20 3e8aab08d45473690c9914a6682172fc13c43bef",
+                "scriptpubkey_type": "v0_p2wpkh",
+                "scriptpubkey_address": "bc1q8692kzx523ekjryezjnxsgtjlsfugwl0r63evt",
+                "value": 21484
+            },
+            "scriptsig": "",
+            "scriptsig_asm": "",
+            "witness": [
+                "304402201e185421138ff33104231abede94ca093b8223bed3488f79f888b759a3764ce102203b47087e1da6acbab571752dbf27e6e054b1d46f27da9b1f2576e64649b86cf401",
+                "0378dbb0eb137ff469f58799f10f70ed2fc3007cc0a22316eac42413efe9008bc5"
+            ],
+            "is_coinbase": false,
+            "sequence": 4294967295
+        }
+    ],
+    "vout": [
+        {
+            "scriptpubkey": "51206b623d1d3dc0139284628be3adf0cddddbdbda0e43c603fdd1c6408f4f5866ab",
+            "scriptpubkey_asm": "OP_PUSHNUM_1 OP_PUSHBYTES_32 6b623d1d3dc0139284628be3adf0cddddbdbda0e43c603fdd1c6408f4f5866ab",
+            "scriptpubkey_type": "v1_p2tr",
+            "scriptpubkey_address": "bc1pdd3r68facqfe9prz3036muxdmhdahkswg0rq8lw3ceqg7n6cv64sv3g4n3",
+            "value": 330
+        },
+        {
+            "scriptpubkey": "6a5d11ff7f818cec82d08bc0a882adbea689ba02",
+            "scriptpubkey_asm": "OP_RETURN OP_PUSHNUM_13 OP_PUSHBYTES_17 ff7f818cec82d08bc0a882adbea689ba02",
+            "scriptpubkey_type": "op_return",
+            "value": 0
+        },
+        {
+            "scriptpubkey": "00143e8aab08d45473690c9914a6682172fc13c43bef",
+            "scriptpubkey_asm": "OP_0 OP_PUSHBYTES_20 3e8aab08d45473690c9914a6682172fc13c43bef",
+            "scriptpubkey_type": "v0_p2wpkh",
+            "scriptpubkey_address": "bc1q8692kzx523ekjryezjnxsgtjlsfugwl0r63evt",
+            "value": 18612
+        }
+    ],
+    "size": 263,
+    "weight": 725,
+    "sigops": 1,
+    "fee": 2542,
+    "status": {
+        "confirmed": true,
+        "block_height": 902746,
+        "block_hash": "00000000000000000000ed4eb66d7a1c01aaa0c775189b22a4bd63f952264494",
+        "block_time": 1750909848
+    },
+    "isOtsCommit": false
+}
