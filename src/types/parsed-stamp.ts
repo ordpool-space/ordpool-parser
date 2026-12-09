@@ -28,21 +28,22 @@ export interface ParsedStamp extends DigitalArtifact {
    * The file suffix stampchain derives from the MIME type (`file_suffix`):
    * the MIME subtype, 'svg' for SVG, 'js' for JavaScript, 'bmn' for a BMN
    * file, 'json' for JSON. A suffix in INVALID_BTC_STAMP_SUFFIX makes the
-   * stamp cursed.
+   * stamp cursed. Null for a classic stamp whose description base64 does not
+   * decode: stampchain records it without a file (`handle_unknown_type`).
    */
-  fileSuffix: string;
+  fileSuffix: string | null;
 
   /**
    * The Counterparty asset of the issuance (`cpid`): `A<id>` for a numeric
-   * asset, the base-26 name for a named one. Null when the issuance's asset
-   * id is out of range, which makes the issuance invalid.
+   * asset, the base-26 name for a named one. An issuance whose asset id is
+   * out of range is invalid and yields no stamp.
    */
-  cpid: string | null;
+  cpid: string;
 
   /**
    * How stampchain numbers this stamp, decided from the transaction alone:
-   * 'stamp', 'cursed' or 'posh' (cursed on a named asset). Null when the
-   * parser cannot decide it (no valid cpid, or a zlib payload).
+   * 'stamp', 'cursed' or 'posh' (cursed on a named asset). Null for a zlib
+   * payload, which the parser does not decode.
    *
    * Index state is not considered: whether Counterparty accepted the
    * issuance, a reissue of an asset that already carries a stamp (stampchain

@@ -9,7 +9,7 @@ import {
   pythonStrip,
   pythonUtf8DecodeIgnore,
 } from './stamp-mime';
-import { extractCpIssuanceOlgaData } from './stamp-parser.service.helper';
+import { readCpIssuanceOutputs } from './stamp-parser.service.helper';
 
 /**
  * Pure byte helpers of the stamp MIME port (stampchain-io/btc_stamps
@@ -37,11 +37,11 @@ const utf16be = (text: string) => Uint8Array.from(Array.from(text).flatMap(c => 
 
 /** OLGA payload of a real Counterparty stamp issuance. */
 function olgaPayload(txid: string): Uint8Array {
-  const olga = extractCpIssuanceOlgaData(readTransaction(txid).vout);
+  const olga = readCpIssuanceOutputs(readTransaction(txid).vout)?.olga;
   if (!olga) {
     throw new Error(`no OLGA data in ${txid}`);
   }
-  return olga.data;
+  return olga;
 }
 
 const BMN_STAMP = 'da9f7bc49861d4ab6e0933f539538963ada17c88440048519bf015305c38989d';
@@ -250,11 +250,11 @@ describe('Counterparty asset names and the stamp classification', () => {
   });
 
   it('process_all_stamps / process_cursed_with_other_conditions', () => {
-    expect(classifyStamp('A95428956661682177', true, 'png')).toBe('stamp');
-    expect(classifyStamp('A95428956661682177', false, 'png')).toBe('cursed');
-    expect(classifyStamp('A95428956661682177', true, 'plain')).toBe('cursed');
-    expect(classifyStamp('PEPE', true, 'png')).toBe('posh');
-    expect(classifyStamp('PEPE', false, 'png')).toBe('posh');
-    expect(classifyStamp('PEPE', true, 'json')).toBe('cursed');
+    expect(classifyStamp('A95428956661682177', true, 'png', false)).toBe('stamp');
+    expect(classifyStamp('A95428956661682177', false, 'png', false)).toBe('cursed');
+    expect(classifyStamp('A95428956661682177', true, 'plain', false)).toBe('cursed');
+    expect(classifyStamp('PEPE', true, 'png', false)).toBe('posh');
+    expect(classifyStamp('PEPE', false, 'png', false)).toBe('posh');
+    expect(classifyStamp('PEPE', true, 'json', false)).toBe('cursed');
   });
 });

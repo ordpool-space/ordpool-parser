@@ -17,6 +17,10 @@ const OP_CHECKMULTISIG = 0xae;
  * (b6366fd2198667884d7b5946d6979b1132c79607).
  */
 export const STAMP_HEIGHTS = {
+  /** First Counterparty stamp issuance; stampchain reads issuances from it (config.py:457, blocks.py:553). */
+  CP_STAMP_GENESIS_BLOCK: 779_652,
+  /** A Counterparty SRC-20 is valid only below it (config.py:467, models.py `valid_cp_src20`). */
+  CP_SRC20_END_BLOCK: 796_000,
   /** OLGA / P2WSH data on Counterparty stamp issuances (models.py `determine_stamp_data_type`). */
   CP_P2WSH_FEAT_BLOCK_START: 833_000,
   /** First SRC-20 without Counterparty; blocks below it are skipped unless they carry stamp issuances (blocks.py:1813). */
@@ -99,20 +103,23 @@ function readStampMultisig(chunks: Array<number | Uint8Array>): { pubkeys: Uint8
 /**
  * Reads every output the way `process_vout` (transaction_utils.py:412-438)
  * does: multisig keys in output order, P2WSH data in output order (with its
- * output index), and the keyburn flag. Returns null when an OP_CHECKMULTISIG
- * output is not 1-of-3 or a script does not parse, which upstream answers with
- * an empty TransactionInfo (no stamp).
+ * output index), the keyburn flag and an OP_RETURN output (`is_op_return`,
+ * :424-425). Returns null when an OP_CHECKMULTISIG output is not 1-of-3 or a
+ * script does not parse, which upstream answers with an empty TransactionInfo
+ * (no stamp).
  */
 function readStampOutputs(vout: { scriptpubkey: string }[]): {
   ordered: Uint8Array[],
   multisigPubkeys: Uint8Array[],
   p2wsh: { index: number, data: Uint8Array }[],
-  keyburn: boolean
+  keyburn: boolean,
+  isOpReturn: boolean
 } | null {
   const ordered: Uint8Array[] = [];
   const multisigPubkeys: Uint8Array[] = [];
   const p2wsh: { index: number, data: Uint8Array }[] = [];
   let keyburn = false;
+  let isOpReturn = false;
 
   for (let index = 0; index < vout.length; index++) {
     const chunks = scriptChunks(vout[index].scriptpubkey);
@@ -128,45 +135,44 @@ function readStampOutputs(vout: { scriptpubkey: string }[]): {
       multisigPubkeys.push(...multisig.pubkeys);
       ordered.push(...multisig.pubkeys);
     } else if (chunks[0] === OP_RETURN) {
-      continue;
+      isOpReturn = true;
     } else if (isP2wshData(chunks)) {
       p2wsh.push({ index, data: chunks[1] });
       ordered.push(chunks[1]);
     }
   }
 
-  return { ordered, multisigPubkeys, p2wsh, keyburn };
+  return { ordered, multisigPubkeys, p2wsh, keyburn, isOpReturn };
 }
 
 /**
- * OLGA data of a Counterparty stamp issuance (`get_tx_info` with
- * `stamp_issuance`, transaction_utils.py:424-429 and :512-519):
+ * The outputs of a Counterparty stamp issuance as `get_tx_info` with
+ * `stamp_issuance` reads them (transaction_utils.py:412-438, :512-528):
  *
- * 1. Every P2WSH output, index 0 included, and the two data keys of every
- *    multisig output, joined in output order.
- * 2. First 2 bytes = big-endian length, then `chunk[2 : 2 + length]`. A length
- *    beyond the buffer is sliced, not rejected, and nothing is stripped.
- * 3. No `stamp:` prefix: the file bytes follow the length directly.
+ * - `olga`: when a P2WSH output exists (`is_olga`), every P2WSH output, index
+ *   0 included, and the two data keys of every multisig output, joined in
+ *   output order; the first 2 bytes are the big-endian length, the file is
+ *   `chunk[2 : 2 + length]`, sliced, never rejected, no `stamp:` prefix.
+ *   Null when there is no P2WSH output.
+ * - `keyburn`: a burnkey in the third slot of a multisig output (models.py
+ *   `is_src20`, `is_src101`, `valid_src721`).
+ * - `isOpReturn`: an OP_RETURN output; a classic stamp carried that way is
+ *   cursed (models.py:715-752). The OLGA path resets it (models.py:598).
  *
- * `keyburn` reports a burnkey in the third slot of a multisig output, which
- * SRC-101 requires (models.py `is_src101`).
- *
- * Returns null when no P2WSH output exists (not OLGA), when the payload is
- * empty, or when a multisig output is malformed.
+ * Null when a multisig output is malformed or a script does not parse.
  */
-export function extractCpIssuanceOlgaData(vout: { scriptpubkey: string }[]): { data: Uint8Array, keyburn: boolean } | null {
+export function readCpIssuanceOutputs(vout: { scriptpubkey: string }[]): { olga: Uint8Array | null, keyburn: boolean, isOpReturn: boolean } | null {
   const outputs = readStampOutputs(vout);
-  if (!outputs || outputs.p2wsh.length === 0 || outputs.ordered.length === 0) {
+  if (!outputs) {
     return null;
   }
-
-  const chunk = concatUint8Arrays(outputs.ordered);
-  if (chunk.length < 2) {
-    return null;
+  let olga: Uint8Array | null = null;
+  if (outputs.p2wsh.length > 0) {
+    const chunk = concatUint8Arrays(outputs.ordered);
+    const length = chunk.length < 2 ? 0 : bigEndianBytesToNumber(chunk.subarray(0, 2));
+    olga = chunk.subarray(2, 2 + length);
   }
-  const length = bigEndianBytesToNumber(chunk.subarray(0, 2));
-  const data = chunk.subarray(2, 2 + length);
-  return data.length > 0 ? { data, keyburn: outputs.keyburn } : null;
+  return { olga, keyburn: outputs.keyburn, isOpReturn: outputs.isOpReturn };
 }
 
 /**

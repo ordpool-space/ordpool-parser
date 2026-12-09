@@ -16,8 +16,9 @@ import { Src20ParserService } from './src20-parser.service';
  *    Counterparty-encoded stamp and stores its raw message as SRC-20 content.
  *
  * Without both, a Counterparty issuance is reported as an SRC-20 artifact whose
- * content is the undecoded message. The Counterparty parser already handles
- * those transactions correctly; this path only needs to stay out of the way.
+ * content is the undecoded message. The Counterparty parser handles those
+ * transactions, and the STAMP parser reads their stamp from the decoded
+ * issuance description; this path only needs to stay out of the way.
  *
  * Fixtures are real mainnet transactions, captured from
  * https://api.ordpool.space/api/tx/<txid> on 2026-10-27.
@@ -45,8 +46,12 @@ describe('ARC4 multisig: the length prefix must be plausible and the marker must
       expect(Src20ParserService.parse(readTransaction(COUNTERPARTY_OVERGRAB))).toBeNull();
     });
 
-    it('rejects it in the STAMP path too', () => {
-      expect(StampParserService.parse(readTransaction(COUNTERPARTY_OVERGRAB))).toBeNull();
+    it('the STAMP path reads the SRC-20 from the decoded issuance description, not from the raw message', () => {
+      // A Counterparty SRC-20 (key burn, quantity 0, below block 796,000):
+      // stampchain's SRC-20 mint DYOR, stamp 64344
+      const stamp = StampParserService.parse(readTransaction(COUNTERPARTY_OVERGRAB));
+      expect(stamp?.type).toBe('Src20');
+      expect(stamp?.getContent()).toBe('{"p":"src-20","op":"mint","tick":"DYOR","amt":"1000000"}');
     });
   });
 
