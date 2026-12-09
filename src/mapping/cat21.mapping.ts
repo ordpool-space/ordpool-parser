@@ -9,6 +9,7 @@ export const CAT21_MAPPING: readonly MappingRow[] = [
   { id: 'MISS-03', value: 'deriveCategory(-1) = sub1', status: 'deliberate', ref: 'D-13', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'TR-02', value: 'genesis palette replaces catColors, byte 1 bit 7 picks it', status: 'match', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'TR-04', value: 'designIndex = byte 1 % 128, inverted = byte 1 >= 128', status: 'match', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
+  { id: 'TR-07', value: 'Orange, Green, Red, Blue 51/256 each, None 52/256', status: 'match', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'TR-09', value: 'dark palette of bytes 2-4, order by inverted', status: 'match', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'TR-10', value: 'crown byte 7 = 120-145, Diamond iff Orange background', status: 'match', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'TR-11', value: '3D 52-77, Nouns 78-153, both only without laser eyes', status: 'deliberate', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },

@@ -45,13 +45,12 @@ export interface CatTraits {
   designFacing: 'Left' | 'Right',
 
   /**
-   * The laser eyes trait.
-   *
-   * There is a 20% chance to receive a cat with orange laser eyes.
-   * There is a 20% chance to receive a cat with red laser eyes.
-   * There is a 20% chance to receive a cat with green laser eyes.
-   * There is a 20% chance to receive a cat with blue laser eyes.
-   * There is a 20% chance to receive a cat with no laser eyes.
+   * The laser eyes trait, from byte 5 of the cat hash.
+   * Orange: byte 5 in 0..50, 51 of 256 values.
+   * Green: byte 5 in 51..101, 51 of 256 values.
+   * Red: byte 5 in 102..152, 51 of 256 values.
+   * Blue: byte 5 in 153..203, 51 of 256 values.
+   * None: byte 5 in 204..255, 52 of 256 values.
    */
   laserEyes: 'Orange' | 'Red' | 'Green' | 'Blue' | 'None';
 

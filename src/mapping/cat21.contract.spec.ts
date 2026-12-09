@@ -165,6 +165,25 @@ describe('cat21 mapping contracts', () => {
     expect(row(CATS[3][1])).toEqual([82, 'Red', 'None']);
   });
 
+  it('TR-07: the laser eyes JSDoc states the byte-5 ranges and shares the frozen parser produces', () => {
+    // Every value of byte 5 through the frozen parser on cat #1's hash.
+    const counts: Record<string, number> = {};
+    const first: Record<string, number> = {};
+    for (let value = 0; value < 256; value++) {
+      const name = MooncatParser.parse(hashWithByte(5, value), 10).traits.laserEyes;
+      counts[name] = (counts[name] ?? 0) + 1;
+      first[name] = first[name] ?? value;
+    }
+    expect(counts).toEqual({ Orange: 51, Green: 51, Red: 51, Blue: 51, None: 52 });
+    expect(first).toEqual({ Orange: 0, Green: 51, Red: 102, Blue: 153, None: 204 });
+    const doc = repoText('src/types/parsed-cat21.ts');
+    expect(doc).toContain('Orange: byte 5 in 0..50, 51 of 256 values.');
+    expect(doc).toContain('Green: byte 5 in 51..101, 51 of 256 values.');
+    expect(doc).toContain('Red: byte 5 in 102..152, 51 of 256 values.');
+    expect(doc).toContain('Blue: byte 5 in 153..203, 51 of 256 values.');
+    expect(doc).toContain('None: byte 5 in 204..255, 52 of 256 values.');
+  });
+
   it('TR-11b: the glasses JSDoc states the byte-8 ranges and shares the frozen parser produces', () => {
     // Every (byte 5, byte 8) pair through the frozen parser on cat #1's hash.
     const counts: Record<string, number> = {};
