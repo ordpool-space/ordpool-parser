@@ -14,5 +14,6 @@ export const COUNTERPARTY_MAPPING: readonly MappingRow[] = [
   { id: 'CP-12', value: 'compose only', status: 'n/a', ref: '-', test: 'src/mapping/parser-protocols/counterparty.contract.spec.ts' },
   { id: 'CP-13', value: 'mainnet_burns.csv, 2576 txids', status: 'match', ref: 'X-12', test: 'src/mapping/parser-protocols/counterparty.contract.spec.ts' },
   { id: 'CP-14', value: 'id 60 = unknown', status: 'match', ref: 'X-13', test: 'src/mapping/parser-protocols/counterparty.contract.spec.ts' },
+  { id: 'CP-15', value: 'no data -> not Counterparty', status: 'deliberate', ref: 'index state', test: 'src/mapping/parser-protocols/counterparty.contract.spec.ts' },
   { id: 'CP-16', value: 'legacy parser below 333500', status: 'deliberate', ref: 'D-28', test: 'src/mapping/parser-protocols/counterparty.contract.spec.ts' },
 ];

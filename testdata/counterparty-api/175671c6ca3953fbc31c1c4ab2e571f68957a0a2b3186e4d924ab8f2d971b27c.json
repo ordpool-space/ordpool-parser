@@ -1,0 +1,21 @@
+{
+  "source": "https://api.counterparty.io:4000/v2/transactions/175671c6ca3953fbc31c1c4ab2e571f68957a0a2b3186e4d924ab8f2d971b27c",
+  "captured": "2026-12-09",
+  "result": {
+    "tx_index": 3023373,
+    "tx_hash": "175671c6ca3953fbc31c1c4ab2e571f68957a0a2b3186e4d924ab8f2d971b27c",
+    "block_index": 900000,
+    "block_hash": "000000000000000000010538edbfd2d5b809a33dd83f284aeea41c6d0d96968a",
+    "block_time": 1749188499,
+    "source": null,
+    "destination": null,
+    "btc_amount": 0,
+    "fee": null,
+    "data": null,
+    "supported": true,
+    "utxos_info": "468fa3a2b4a395b4af019f63552b98056bc253c511bba651c3a9a3ad3bf6cfda:0 175671c6ca3953fbc31c1c4ab2e571f68957a0a2b3186e4d924ab8f2d971b27c:0 3 ",
+    "transaction_type": "utxomove",
+    "confirmed": true,
+    "valid": true
+  }
+}

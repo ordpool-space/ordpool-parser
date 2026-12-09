@@ -29,13 +29,17 @@ function parse(tx: Tx) {
   return parsed;
 }
 
-function upstream(txid: string): { block_index: number, transaction_type: string, data: string } {
+function upstream(txid: string): { block_index: number, transaction_type: string, data: string | null } {
   return JSON.parse(fs.readFileSync(`testdata/counterparty-api/${txid}.json`, 'utf8')).result;
 }
 
 /** counterparty-core's `data`, split into the type id and the message bytes (hex). */
 function upstreamMessage(txid: string): { typeId: number, message: string } {
-  const { block_index, data } = upstream(txid);
+  const { block_index, data: upstreamData } = upstream(txid);
+  if (upstreamData === null) {
+    throw new Error(`${txid} has no upstream data`);
+  }
+  const data = upstreamData;
   const idBytes = block_index >= 489956 && data.slice(0, 2) !== '00' ? 1 : 4;
   return { typeId: parseInt(data.slice(0, idBytes * 2), 16), message: data.slice(idBytes * 2) };
 }
@@ -189,6 +193,20 @@ describe('counterparty mapping contracts', () => {
     expect(upstream(txid).transaction_type).toBe('burn');
     expect(parsed.messageType).toBe('burn');
     expect(parsed.encoding).toBe('destination');
+  });
+
+  it('CP-15: a tx without message data is not Counterparty here; counterparty-core\'s dispense and utxomove need its ledger', () => {
+    // e2f00a4f (block 865000): two P2PKH outputs, no data; the node calls it a
+    // vanilla dispense because output 0 pays a dispenser it knows.
+    const dispense = 'e2f00a4fd2c8b99ec49e468ffa623b3e14a07cbdb59db721d458e54d19de4cf7';
+    expect(upstream(dispense).transaction_type).toBe('dispense');
+    expect(CounterpartyParserService.parse(readTransaction(dispense))).toBe(null);
+    // 175671c6 (block 900000): three P2WPKH outputs, no data; the node calls it
+    // a utxomove because input 0 spends 468fa3a2..:0, which holds assets.
+    const utxomove = '175671c6ca3953fbc31c1c4ab2e571f68957a0a2b3186e4d924ab8f2d971b27c';
+    expect(upstream(utxomove).transaction_type).toBe('utxomove');
+    expect(upstream(utxomove).data).toBe(null);
+    expect(CounterpartyParserService.parse(readTransaction(utxomove))).toBe(null);
   });
 
   it('CP-16: before 333500 counterparty-core uses its legacy parser; the plaintext data it reads is not decoded here', () => {

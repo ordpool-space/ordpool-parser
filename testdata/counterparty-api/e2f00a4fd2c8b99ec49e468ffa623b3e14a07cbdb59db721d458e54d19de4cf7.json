@@ -1,0 +1,21 @@
+{
+  "source": "https://api.counterparty.io:4000/v2/transactions/e2f00a4fd2c8b99ec49e468ffa623b3e14a07cbdb59db721d458e54d19de4cf7",
+  "captured": "2026-12-09",
+  "result": {
+    "tx_index": 2757982,
+    "tx_hash": "e2f00a4fd2c8b99ec49e468ffa623b3e14a07cbdb59db721d458e54d19de4cf7",
+    "block_index": 865000,
+    "block_hash": "000000000000000000018b745cc38c17456b15a0f5a1cec5a4ebe1227bf5467c",
+    "block_time": 1728541079,
+    "source": "1P3KQWLsTPXVWimiF2Q6WSES5vbJE8be5i",
+    "destination": "1Pt7BfTom19r6adth6AXQDT3NqB4v5LgAZ",
+    "btc_amount": 100000,
+    "fee": 0,
+    "data": "0d00",
+    "supported": true,
+    "utxos_info": "",
+    "transaction_type": "dispense",
+    "confirmed": true,
+    "valid": true
+  }
+}
