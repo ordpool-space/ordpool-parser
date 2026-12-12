@@ -9,7 +9,9 @@ const rl = readline.createInterface({
 });
 
 rl.question('Please enter the transaction ID: ', (txId) => {
-  const url = `https://mempool.space/api/tx/${txId}`;
+  // Our own Esplora instance: api.ordpool.space serves the shape the parser
+  // expects, so a fixture comes from infrastructure we run ourselves.
+  const url = `https://api.ordpool.space/api/tx/${txId}`;
   //const url = `https://blockstream.info/api/tx/${txId}`;
   https.get(url, (res) => {
     const dataChunks = [];
