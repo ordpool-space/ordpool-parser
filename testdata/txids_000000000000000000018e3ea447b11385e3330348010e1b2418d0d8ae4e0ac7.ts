@@ -1,5 +1,6 @@
 // A list of all txids in the block of the Genesis cat.
 // GET https://mempool.space/api/block/000000000000000000018e3ea447b11385e3330348010e1b2418d0d8ae4e0ac7/txids
+// In the repo since 2024-01-04. Our own instance serves /api/block/<hash>, not its /txids list.
 
 export const cat21GenesisBlockTxIds = ['fad857b1d734e9491752d62fb942ea6c9836c7f9508fbd6efb5f12394852057b',
 'd06e7718a23878a8701c6c844b348f75dfb7ac89ea950698d0babf30e8d5cca4',

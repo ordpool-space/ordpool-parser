@@ -36,7 +36,7 @@ The package name stays `ordpool-parser`, so every import below works unchanged.
 
 ## Quick start
 
-The parser expects transactions in Esplora API JSON format (served by `api.ordpool.space`, `mempool.space`, `blockstream.info`, or your own Esplora-compatible backend).
+The parser expects transactions in Esplora API JSON format (served by `api.ordpool.space`, `blockstream.info`, or your own Esplora-compatible backend).
 
 ### Parse everything at once
 

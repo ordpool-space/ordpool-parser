@@ -1,0 +1,28 @@
+name: Check mempool-space host
+
+# Fails the build when a tracked file names the mempool-space host outside
+# scripts/mempool-space-allowlist.txt. The workspace HQ rules keep shipping
+# code and every mainnet dependency on our own infrastructure;
+# scripts/check-mempool-space.sh holds the mechanism and the allowlist format.
+#
+# Runs on every push to main and every PR, with no path filter: the host can
+# land in any file this repo owns, including a doc or a fixture.
+#
+# The script is the family's canonical copy and is never edited here. A change
+# goes to the ordpool HQ copy first and is then copied to every repo.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-test the guard
+        run: scripts/check-mempool-space.sh --self-test
+      - name: Run the guard
+        run: scripts/check-mempool-space.sh

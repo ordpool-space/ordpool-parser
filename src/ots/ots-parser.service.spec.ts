@@ -20,7 +20,7 @@ const hex = (b: Uint8Array): string => Buffer.from(b).toString('hex');
 /**
  * Bitcoin merkleroots are byte-reversed between INTERNAL order (the bytes
  * actually hashed in the block header — what the OTS attestation node's
- * msg holds) and DISPLAY order (what mempool.space / bitcoind / explorers
+ * msg holds) and DISPLAY order (what ordpool.space / bitcoind / explorers
  * show). Verifiers must reverse before comparing across this boundary.
  */
 function reverseBytes(b: Uint8Array): Uint8Array {
@@ -127,7 +127,7 @@ describe('parseOtsFile', () => {
     });
 
     it('expectedMerkleRoot reversed equals the live mainnet block 358,391 merkleroot', async () => {
-      // Captured from mempool.space `/api/block/<hash>` on block 358391:
+      // From api.ordpool.space `/api/block/<hash>` on block 358391:
       // "merkle_root": "8a1b66ecb7cbd07d8139a7e7d7f2c41aab1f5009b8364aaf61d03ad245e47e00"
       // (Bitcoin returns merkleroots in DISPLAY order; OTS attestations
       // store them in INTERNAL/hashed order. Byte-reverse to compare.)
@@ -181,7 +181,7 @@ describe('parseOtsFile', () => {
     });
 
     it('expectedMerkleRoot reversed equals the live mainnet block 465,751 merkleroot', async () => {
-      // From mempool.space on block 465751:
+      // From api.ordpool.space on block 465751:
       // "merkle_root": "98989f8d2e522d52356cf14ade63bdab44687dd0c4c8e3722c3f39bf726b0876"
       const MAINNET_DISPLAY = '98989f8d2e522d52356cf14ade63bdab44687dd0c4c8e3722c3f39bf726b0876';
 

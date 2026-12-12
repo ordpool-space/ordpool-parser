@@ -1,0 +1,9 @@
+# Lines that may name the mempool-space host. Format:
+#   <path>|<the exact line, leading and trailing whitespace trimmed>|<reason>
+#
+# scripts/check-mempool-space.sh fails on every hit that is not listed here,
+# and on an entry that matches no line any more. One entry names one line of
+# one file: no globs, no directories, no line numbers.
+src/digital-artifact-analyser.service.ordpool-flags.spec.ts|* ordpool is a fork of mempool.space. Upstream's getTransactionFlags() is SYNC.|origin note: names the upstream project whose sync signature this spec pins
+src/types/transaction-simple.ts|* the upstream mempool.space codebase without async cascading.|origin note: names the upstream codebase this type is derived from
+testdata/txids_000000000000000000018e3ea447b11385e3330348010e1b2418d0d8ae4e0ac7.ts|// GET https://mempool.space/api/block/000000000000000000018e3ea447b11385e3330348010e1b2418d0d8ae4e0ac7/txids|capture source of this fixture, in the repo since 2024-01-04; our own instance answers 404 on /api/block/<hash>/txids, so it cannot be re-captured

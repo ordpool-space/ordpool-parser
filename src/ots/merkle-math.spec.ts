@@ -25,11 +25,11 @@ function readOts(name: string): Uint8Array {
 //     across multiple Bitcoin attestations in one receipt.)
 //
 // Independent verification of the Bitcoin-tree depth + leafIndex bounds
-// is done by cross-checking against mempool.space's block API:
+// is done by cross-checking against our own Esplora instance:
 //
-//   curl -sS https://mempool.space/api/block-height/358391
-//     -> 000000000000000010fe11a78dbef0ec3aabf7b3d12d62d6d8b54d8e75a25ffa
-//   curl -sS https://mempool.space/api/block/<hash> | jq .tx_count
+//   curl -sS https://api.ordpool.space/api/block-height/358391
+//     -> 000000000000000003e892881a8cdcdc117c06d444057c98b6f04a9ee75a2319
+//   curl -sS https://api.ordpool.space/api/block/<hash> | jq .tx_count
 //     -> 1433             (=> ceil(log2(1433)) = 11)
 //   block 465751 -> tx_count = 3022   (=> ceil(log2(3022)) = 12)
 //
@@ -56,7 +56,7 @@ describe('computeMerkleMath', () => {
     // commitment wrap → tx body → block tree). No per-batch Merkle
     // aggregation, hence no [sib 32B, sha256] pairs preceding the
     // tx-body assembly.
-    const blockTxCount = 1433;   // mempool.space, block 358391, verified above.
+    const blockTxCount = 1433;   // api.ordpool.space, block 358391, verified above.
     const parsed = await parseOtsFile(readOts('hello-world.txt'));
     const out = computeMerkleMath(parsed);
     expect(out).toHaveLength(1);
@@ -80,7 +80,7 @@ describe('computeMerkleMath', () => {
     // 2017-era OTS calendar with per-batch Merkle aggregation. The path
     // walks: file → calendar tree (single-sha) → tx body wrap → txid
     // double-sha → Bitcoin block tree (double-sha).
-    const blockTxCount = 3022;   // mempool.space, block 465751, verified above.
+    const blockTxCount = 3022;   // api.ordpool.space, block 465751, verified above.
     const parsed = await parseOtsFile(readOts('bitcoin.pdf'));
     const out = computeMerkleMath(parsed);
     expect(out).toHaveLength(1);
