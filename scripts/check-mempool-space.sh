@@ -53,8 +53,11 @@ check() {
   local status=0 rc hits
 
   set +e
-  hits="$(git -C "$root" grep -n -I -i -E -e "$HOST_RE" -- . \
-    ":(exclude)scripts/$SELF_NAME" ":(exclude)$ALLOW_REL" ":(exclude)$ENT_REL" 2>&1)"
+  # -z ends the path and the line number with NUL, so a path that contains
+  # a colon (a workflow named repo:check.yml) still splits correctly; NUL
+  # becomes the unit separator (\037) because a shell variable cannot hold NUL.
+  hits="$(git -C "$root" grep -n -z -I -i -E -e "$HOST_RE" -- . \
+    ":(exclude)scripts/$SELF_NAME" ":(exclude)$ALLOW_REL" ":(exclude)$ENT_REL" 2>&1 | tr '\000' '\037')"
   rc=$?
   set -e
   if [ "$rc" -gt 1 ]; then
@@ -100,9 +103,10 @@ check() {
   if [ "$rc" -eq 0 ]; then
     local hit file rest text key i found want where
     while IFS= read -r hit; do
-      file="${hit%%:*}"
-      rest="${hit#*:}"
-      text="$(trim "${rest#*:}")"
+      file="${hit%%$'\037'*}"
+      rest="${hit#*$'\037'}"
+      text="$(trim "${rest#*$'\037'}")"
+      hit="$file:${rest%%$'\037'*}:${rest#*$'\037'}"
       want=0
       where="$ALLOW_REL"
       if printf '%s' "$text" | grep -qiF -e "$ENTERPRISE"; then
@@ -207,6 +211,15 @@ self_test() {
   git -C "$tmp/repo" add -A
   run_case "stale enterprise entry" 1
   rm -f "$tmp/repo/$ENT_REL"
+
+  mkdir -p "$tmp/repo/.github/workflows"
+  printf '# see mempool.space for the API\n' > "$tmp/repo/.github/workflows/repo:check.yml"
+  printf '.github/workflows/repo:check.yml|# see mempool.space for the API|Markdown-style reference\n' > "$tmp/repo/$ALLOW_REL"
+  git -C "$tmp/repo" add -A
+  run_case "path with a colon, allowlisted" 0
+  git -C "$tmp/repo" rm -q -f ".github/workflows/repo:check.yml"
+  rm -f "$tmp/repo/$ALLOW_REL"
+  git -C "$tmp/repo" add -A
 
   rm -f "$tmp/repo/$ALLOW_REL"
   printf 'x\n' > "$tmp/repo/src/a.ts"
