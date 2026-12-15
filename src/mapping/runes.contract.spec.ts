@@ -17,7 +17,7 @@ import { Network } from '../rune/src/network';
 /**
  * Contract tests for docs/runes-mapping.md. Each test runs the real parser;
  * the title starts with the row id. Source: ord as built by cat21-ord
- * f11b60730ce32461ac40ece116a29b84b618a10f (0.27.0-27).
+ * e8e1fa71ea6ba793bef92dc2f16fb12af095afe0 (0.29.2-48).
  */
 describe('runes mapping contracts', () => {
 
@@ -90,7 +90,7 @@ describe('runes mapping contracts', () => {
   });
 
   it('IDX-08: a commitment whose height is unknown counts as six confirmations deep', () => {
-    // No parent status passed: ord would panic (rune_updater.rs:427-436).
+    // No parent status passed: ord would panic (rune_updater.rs:427-435).
     const txn = readTransaction('2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e');
     const etching = RuneParserService.parse(txn)?.runestone?.etching;
     expect(RuneParserService.validateRune(txn, [], Network.MAINNET, etching)).toBe(null);

@@ -17,7 +17,7 @@ describe('Inscription parser: properties decode all-or-nothing, like ord', () =>
   /**
    * `Properties` is a minicbor-derive `#[cbor(map)]` struct, and the generated
    * decoder reads EVERY key with `i64()?` before matching it against the field
-   * indices (minicbor-derive-0.19.3, `src/decode.rs`, `Encoding::Map`). A text
+   * indices (minicbor-derive-0.19.5, `src/decode.rs`, `Encoding::Map`). A text
    * key is therefore a decode error, not an unknown field to skip.
    *
    * Both transactions below carry `{0: [one gallery item], "version": "Gen1"}`.

@@ -150,7 +150,7 @@ export function commitmentHasAtLeast6Confirmations(transactionBlockHeight: numbe
 
 /**
  * Whether the output spent by the commitment input counts as taproot.
- * ord requires `script_pub_key.is_p2tr()` (rune_updater.rs:438-445). We also
+ * ord requires `script_pubkey.is_p2tr()` (rune_updater.rs:437-443). We also
  * accept esplora's `unknown` type (other witness versions, non-standard
  * scripts): a recorded leniency, see docs/runes-mapping.md row IDX-06.
  *

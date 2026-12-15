@@ -248,7 +248,7 @@ export class InscriptionParserService {
         // (inscription.rs:263-265): invalid UTF-8 becomes the EMPTY string, and
         // "" is a valid header value, so ord HAS an encoding, `Some("")`. Its
         // `/content` then answers 406 for any request that lists encodings
-        // (r.rs:310-331). We return "" for that case so a consumer can do the
+        // (r.rs:330-351). We return "" for that case so a consumer can do the
         // same; getDecodedContent treats "" as no compression.
         contentEncoding = bytesToStrictUnicodeString(contentEncodingRaw) ?? '';
       }

@@ -295,12 +295,12 @@ consumer.
   is known.
 - **A zero-value first output.** cat21-ord puts the cat on the first sat
   of the first output with a non-zero value
-  (`inscription_updater.rs:300-322`), while `minted_by` and the
+  (`inscription_updater.rs:307-329`), while `minted_by` and the
   parser's mint record read `vout[0]`. If `vout[0]` holds 0 sats (an
   OP_RETURN, say), the cat sits on a later output.
 - **Cursed cats.** cat21-ord numbers a cat that lands on a sat already
   carrying one as cursed, with a negative number
-  (`inscription_updater.rs:446-454`). `deriveCategory` puts any number
+  (`inscription_updater.rs:453-461`). `deriveCategory` puts any number
   below 1 in `sub1`, so a negative number would land in the Genesis Cat's
   band; a consumer filters negatives first. Mainnet has no cursed cats
   (`cursed_cats: 0` on our cat21-ord instance's `/status`).

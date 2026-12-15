@@ -35,7 +35,7 @@ class PropertiesDecodeError extends Error {}
 /**
  * `Properties`, `Item` and `Attributes` are minicbor-derive `#[cbor(map)]`
  * structs. The generated decoder reads every key with `i64()?` and skips
- * unknown indices (minicbor-derive-0.19.3, `src/decode.rs`, `Encoding::Map`),
+ * unknown indices (minicbor-derive-0.19.5, `src/decode.rs`, `Encoding::Map`),
  * so a non-integer key is a decode error rather than an unknown field.
  *
  * Real mainnet case: 57f869cc..b8e4 carries `{0: [gallery], "version": "Gen1"}`

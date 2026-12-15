@@ -12,7 +12,7 @@ import { InscriptionParserService } from './inscription-parser.service';
  * `HeaderValue::from_str(str::from_utf8(..).unwrap_or_default()).ok()`
  * (inscription.rs:263-265), so invalid UTF-8 becomes the empty string and ord
  * HAS an encoding, `Some("")`. Its `/content` answers 406 for any request that
- * lists encodings (r.rs:310-331). We report "" as well, and getContent treats
+ * lists encodings (r.rs:330-351). We report "" as well, and getContent treats
  * "" as uncompressed instead of returning the "unknown content encoding"
  * sentinel.
  *

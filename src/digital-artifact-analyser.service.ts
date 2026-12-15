@@ -547,7 +547,7 @@ export class DigitalArtifactAnalyserService {
 
     // Rune stats ship in pairs (overall + non-uncommon). UNCOMMON•GOODS
     // (rune 1:0, no premine, amount 1, cap u128::MAX, mint window from height
-    // 840000 up to but excluding 1050000; ord index.rs:399-405, entry.rs:70-74)
+    // 840000 up to but excluding 1050000; ord index.rs:396-402, entry.rs:70-74)
     // dominates every "most active" / "top mint count" stat in ~every block.
     // These counts are mint ATTEMPTS as written in the runestone: whether ord
     // credited a mint depends on index state (cap, earlier mints, height

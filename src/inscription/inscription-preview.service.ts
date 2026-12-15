@@ -48,9 +48,9 @@ export class InscriptionPreviewService {
     }
 
     // A directly rendered type is served as /content, before any decode:
-    // ord's /preview hands Media::Iframe to content_response (server.rs:2042-2048),
+    // ord's /preview hands Media::Iframe to content_response (server.rs:2259-2265),
     // which answers 406 for an encoding the client does not accept and never
-    // decompresses for the preview (r.rs:310-338). Decoding here would turn a
+    // decompresses for the preview (r.rs:330-358). Decoding here would turn a
     // compressed body we cannot or will not decode into our failure page.
     if (rendersDirectly(inscription)) {
       return {
@@ -161,7 +161,7 @@ export type PreviewKind =
 
 /**
  * Exact content-type string to preview kind, after ord's `Media::TABLE`
- * (media.rs:71-112 in cat21-ord f11b6073, equal to ord 0.27.0). Lookup is by the
+ * (media.rs:71-112 in cat21-ord e8e1fa71, equal to ord 0.29.2). Lookup is by the
  * EXACT string, as ord's `FromStr` does. One entry is ours alone:
  * `application/javascript` (RFC 4329), which ord maps to Unknown.
  */
@@ -226,12 +226,12 @@ export function getPreviewKind(contentType: string | undefined, hasBody: boolean
  * Whether ord serves this inscription's raw content on /preview instead of a
  * preview page: `Media::Iframe` (image/svg+xml, text/html,
  * text/html;charset=utf-8, exact match, with a body) goes to
- * `content_response` (server.rs:2042-2048, cat21-ord f11b6073). /content
- * serves every inscription through `content_response` (r.rs:212-261).
+ * `content_response` (server.rs:2259-2265, cat21-ord e8e1fa71). /content
+ * serves every inscription through `content_response` (r.rs:232-281).
  *
  * Reads only the content type and whether a body exists, never the body, so
  * it answers before any decode. `content_response` then decides the encoding
- * first (406 when the client does not accept it, r.rs:310-331) and the body
+ * first (406 when the client does not accept it, r.rs:330-351) and the body
  * second (404 without one). A delegating inscription is judged by its
  * delegate, which the caller resolves (ord follows `delegate()` first).
  */

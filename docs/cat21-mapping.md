@@ -8,7 +8,7 @@ Each table row is mirrored in the code table `src/mapping/` and checked by `src/
 
 | What | Version |
 |---|---|
-| cat21-ord (the indexer that numbers cats) | `f11b60730ce32461ac40ece116a29b84b618a10f` (0.27.0-27, branch `index-cat21`) |
+| cat21-ord (the indexer that numbers cats) | `e8e1fa71ea6ba793bef92dc2f16fb12af095afe0` (0.29.2-48, branch `index-cat21`) |
 | OpenRarity (rarity reference) | Python reference at `3d86c7a`, as ported in `src/rarity/open-rarity.ts`, test vectors in `src/rarity/open-rarity.spec.ts` |
 | Lore | [`CAT21-RARITY-SCORE.md`](../CAT21-RARITY-SCORE.md) is the public canonical spec of traits, categories and rarity; this mapping pins it against the code |
 
@@ -26,7 +26,7 @@ Not yet transcribed: PROTO-02 (coinbase; needs a mainnet coinbase with `nLockTim
 | RAR-05 | A one-token collection: every p = 1, bits 0, rank 1 | `cat #0: 0 bits, rank 1` | `scoreAndRank` (src/rarity/open-rarity.ts) | sub1 | match | C-16 | `src/mapping/cat21.contract.spec.ts` |
 | RAR-08 | Gender and facing are the same predicate `designIndex < 64` (mooncat-parser.ts:262, traits.ts:174) | `same bit` | frozen parser; both scored by the indexer, the lore doc says so | all | match | C-18 | `src/mapping/cat21.contract.spec.ts` |
 | CAT-06 | Category bands, sub1k = cats 1 to 999 | `sub1k = 999 cats` | `CATEGORY_RANGES`, `deriveCategory` (src/cat21/cat21-category.ts) | sub1k | match | C-20 | `src/mapping/cat21.contract.spec.ts` |
-| MISS-03 | cat21-ord numbers a cursed cat negatively (inscription_updater.rs:446-454) | `deriveCategory(-1) = sub1` | `deriveCategory` has no lower bound; consumers filter negatives (lore doc, consumer notes) | cursed cats (none on mainnet) | deliberate | D-13 | `src/mapping/cat21.contract.spec.ts` |
+| MISS-03 | cat21-ord numbers a cursed cat negatively (inscription_updater.rs:453-461) | `deriveCategory(-1) = sub1` | `deriveCategory` has no lower bound; consumers filter negatives (lore doc, consumer notes) | cursed cats (none on mainnet) | deliberate | D-13 | `src/mapping/cat21.contract.spec.ts` |
 | TR-02 | Frozen parser: body palette `derivePalette(feeRateToColor(feeRate, bytes[1]))`, fire override for fee rate 69.x, then the genesis override with two fixed palettes chosen by `inverted = bytes[1] >= 128` (mooncat-parser.ts:76, :111, :226-243) | `genesis palette replaces catColors, byte 1 bit 7 picks it` | lore doc trait table names the genesis override (`catHash[0]`) and the `catHash[1] >= 128` pick | genesis cats, fire cats | match | D-14 | `src/mapping/cat21.contract.spec.ts` |
 | TR-04 | Frozen parser: `k = bytes[1]`, `designIndex = k % 128`, `inverted = k >= 128` (mooncat-parser.ts:78, :111, :115) | `designIndex = byte 1 % 128, inverted = byte 1 >= 128` | lore doc seed map: `catHash[1]` gives designIndex (`% 128`), the inverted flag (`>= 128`) and the saturation seed | all cats | match | D-14 | `src/mapping/cat21.contract.spec.ts` |
 | TR-07 | Frozen parser: laser eyes byte 5: Orange 0-50, Green 51-101, Red 102-152, Blue 153-203, None 204-255 (mooncat-parser.ts:85-90). Its inline comments there say 20% each and stay, the file is frozen | `Orange, Green, Red, Blue 51/256 each, None 52/256` | the `laserEyes` JSDoc (src/types/parsed-cat21.ts) states the byte ranges and the shares 51/256 and 52/256 | Orange, Green, Red, Blue, None | match | D-14 | `src/mapping/cat21.contract.spec.ts` |

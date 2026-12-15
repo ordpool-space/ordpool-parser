@@ -9,9 +9,9 @@ import { hexToBytes } from '../lib/conversions';
  * Contract tests for docs/ord-envelope-mapping.md. Each test runs the real
  * parser; the title starts with the row id.
  *
- * Source: ord as built by cat21-ord f11b60730ce32461ac40ece116a29b84b618a10f
- * (0.27.0-27); `git diff 11e4cf05 upstream/master -- src/inscriptions src/properties.rs`
- * is empty, so the rows hold for ord master 75db9a12 too.
+ * Source: ord as built by cat21-ord e8e1fa71ea6ba793bef92dc2f16fb12af095afe0
+ * (0.29.2-48); `git diff 0.29.2 e8e1fa71 -- src/inscriptions src/properties.rs`
+ * is empty, so the rows hold for upstream ord 0.29.2 too.
  */
 
 function parseOne(txid: string, index: number) {
@@ -100,7 +100,7 @@ describe('ord-envelope mapping contracts', () => {
 
   describe('FLD-25: preview kind follows ord Media::TABLE by exact content type', () => {
 
-    // ord media.rs:71-112 (cat21-ord f11b6073), Media column only. Code(..) and
+    // ord media.rs:71-112 (cat21-ord e8e1fa71), Media column only. Code(..) and
     // Text fold into our `text`, Image(..) into `image`.
     const ORD_MEDIA_TABLE: [string, PreviewKind][] = [
       ['application/cbor', 'unknown'],
