@@ -12,7 +12,7 @@ Each table row is mirrored in the code table `src/mapping/` and checked by `src/
 | OpenRarity (rarity reference) | Python reference at `3d86c7a`, as ported in `src/rarity/open-rarity.ts`, test vectors in `src/rarity/open-rarity.spec.ts` |
 | Lore | [`CAT21-RARITY-SCORE.md`](../CAT21-RARITY-SCORE.md) is the public canonical spec of traits, categories and rarity; this mapping pins it against the code |
 
-The cat21 parser (`src/cat21/mooncat-parser*.ts`) is frozen: where the parser and a doc disagree, the doc is corrected. Where the parser and cat21-ord disagree (a coinbase with `nLockTime = 21`, a zero-value first output, cursed cats), the lore doc's section "The parser and cat21-ord: what a consumer must know" tells consumers what to do.
+The cat21 parser (`src/cat21/mooncat-parser*.ts`) is frozen: where the parser and a doc disagree, the doc is corrected. Where the parser and cat21-ord disagree (a coinbase with `nLockTime = 21`, a zero-value first output, negative numbers that cat21-ord never emits, see MISS-03), the lore doc's section "The parser and cat21-ord: what a consumer must know" tells consumers what to do.
 
 The rows of D-14 compare the docs and comments with the frozen parser; the parser is the truth. Where the text lives outside the frozen files it is corrected and the row is `match`; a comment inside the frozen files stays and its row is `deliberate`. M-10 (`minted_by` for a script without an address) lives only in cat21-indexer and has no parser part.
 

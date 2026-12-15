@@ -105,7 +105,7 @@ describe('cat21 mapping contracts', () => {
     expect(deriveCategory(1000)).toBe('sub10k');
   });
 
-  it('MISS-03: a negative (cursed) cat number derives sub1, the consumer filters negatives', () => {
+  it('MISS-03: a negative cat number derives sub1; cat21-ord never emits one', () => {
     expect(deriveCategory(-1)).toBe('sub1');
   });
   // D-14: docs and comments that say less or other than the frozen parser.
