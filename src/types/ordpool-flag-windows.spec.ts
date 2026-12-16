@@ -21,11 +21,6 @@ describe('ordpool flag windows', () => {
     expect(isOrdpoolFlagShownAt('ordpool_labitbu', null)).toBe(false);
   });
 
-  it('shows a flag without a window at every height, unconfirmed included', () => {
-    expect(ORDPOOL_FLAG_WINDOWS.ordpool_ots).toBe(undefined);
-    expect(isOrdpoolFlagShownAt('ordpool_ots', 0)).toBe(true);
-    expect(isOrdpoolFlagShownAt('ordpool_ots', undefined)).toBe(true);
-  });
 
   it('takes the Labitbu bit off a real mint\'s flags outside the window and keeps every other bit', async () => {
     const tx = readTransaction(LABITBU_TXID);
@@ -51,6 +46,7 @@ describe('ordpool flag windows', () => {
       [['ordpool_counterparty'], 278_270],
       [['ordpool_atomical', 'ordpool_atomical_mint', 'ordpool_atomical_update', 'ordpool_atomical_image', 'ordpool_atomical_text', 'ordpool_atomical_json'], 808_080],
       [['ordpool_alkanes'], 880_000],
+      [['ordpool_ots'], 426_994],
     ];
     for (const [keys, first] of starts) {
       for (const key of keys) {
@@ -60,13 +56,19 @@ describe('ordpool flag windows', () => {
     }
   });
 
-  it('has a window for every flag but the OpenTimestamps one, each naming its source', () => {
+  it('has a window for every flag, each naming its source', () => {
     const keys = Object.keys(OrdpoolTransactionFlags) as OrdpoolFlagKey[];
-    expect(keys.filter((k) => !ORDPOOL_FLAG_WINDOWS[k])).toEqual(['ordpool_ots']);
+    expect(keys.filter((k) => !ORDPOOL_FLAG_WINDOWS[k])).toEqual([]);
     for (const key of keys) {
       const w = ORDPOOL_FLAG_WINDOWS[key];
       if (w) expect([key, w.source.length > 40]).toEqual([key, true]);
     }
+  });
+
+  it('marks the OpenTimestamps start, and only it, as a guess', () => {
+    const keys = Object.keys(ORDPOOL_FLAG_WINDOWS) as OrdpoolFlagKey[];
+    expect(keys.filter((k) => ORDPOOL_FLAG_WINDOWS[k]?.estimate !== undefined)).toEqual(['ordpool_ots']);
+    expect(ORDPOOL_FLAG_WINDOWS.ordpool_ots?.estimate?.startsWith('GUESS:')).toBe(true);
   });
 
   it('takes a pre-launch rune bit off at block 839999 and keeps it from 840000', () => {

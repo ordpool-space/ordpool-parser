@@ -8,6 +8,12 @@ export interface OrdpoolFlagWindow {
   last?: number;
   /** Where the heights come from: the reference indexer's constant and the first artifact. */
   source: string;
+  /**
+   * Set when `first` is an estimate, not a height a source names: then it is
+   * a lower bound chosen so that no real artifact falls before it, and the
+   * text says what is not known.
+   */
+  estimate?: string;
 }
 
 export type OrdpoolFlagKey = keyof typeof OrdpoolTransactionFlags;
@@ -138,8 +144,16 @@ export const ORDPOOL_FLAG_WINDOWS: Partial<Record<OrdpoolFlagKey, OrdpoolFlagWin
       + '(10024 transactions in 79 of the 125 blocks 908072-908196, none in the four blocks on either side); the reference indexer starts looking at 908070 (LAB-02)',
   },
 
-  // ordpool_ots has no window: the backend sets it only for txids a public
-  // OpenTimestamps calendar committed, so it cannot appear where it means nothing.
+  ordpool_ots: {
+    // ESTIMATE, not a known first commit (see `estimate`).
+    first: 426_994,
+    estimate: 'GUESS: the first OpenTimestamps calendar commit is not known. 426994 is only a lower bound: the first block of the day the calendar\'s commit code was written. '
+      + 'The real first commit lies at or after it; ordpool\'s index holds calendar commits only from block 927277 on (2026-12-16), and the wallet walk in ordpool\'s ots backfill (ordpool-ots-backfill.ts) would find the real one',
+    source: 'opentimestamps-server otsserver/stamper.py: calendar commits (one input, change plus OP_RETURN <32-byte root>) are written by the code added in '
+      + 'commit 784fbe88f8126787681a5701e6f075f4ee2fd891 "Add bitcoin timestamping" (2016-08-27T08:02:32Z) @opentimestamps/opentimestamps-server; '
+      + 'block 426994 (2016-08-27T00:00:21Z) follows block 426993 (2016-08-26T23:50:09Z); announcement petertodd.org/2016/opentimestamps-announcement (2016-09-15). '
+      + 'The earlier hello-world timestamp 7e9f0f7d9daa2d9e51b2e22f4abe814c3f90539afa778a9bef88dc64627cb2ec in block 358391 predates the calendars and has no OP_RETURN output',
+  },
 };
 
 /**
