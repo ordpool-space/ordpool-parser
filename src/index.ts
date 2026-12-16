@@ -49,6 +49,7 @@ export * from './types/digital-artifact';
 export * from './types/mempool';
 export * from './types/ordpool-stats';
 export * from './types/ordpool-transaction-flags';
+export * from './types/ordpool-flag-windows';
 export * from './types/parsed-atomical';
 export * from './types/parsed-brc20';
 export * from './types/parsed-counterparty';
