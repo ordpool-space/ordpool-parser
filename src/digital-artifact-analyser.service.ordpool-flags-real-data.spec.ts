@@ -231,6 +231,66 @@ describe('_ordpoolFlags with real blockchain data (no mocks)', () => {
     expect(BigInt(flags) & OrdpoolTransactionFlags.ordpool_src101).toBe(OrdpoolTransactionFlags.ordpool_src101);
   });
 
+  // The first artifact at each Stamps genesis height, the Counterparty
+  // issuances whose description holds `stamp:` (any case), which btc_stamps
+  // takes as stamp issuances: `description.lower().find("stamp:") != -1`
+  // (indexer/src/index_core/fetch_utils.py:1684); heights from
+  // indexer/src/config.py:457-461 (stampchain-io/btc_stamps
+  // b6366fd2198667884d7b5946d6979b1132c79607). Every one is Counterparty-
+  // encoded, so ordpool_counterparty fires alongside the stamp flags.
+  // Fixtures captured from https://api.ordpool.space/api/tx/<txid> on 2026-12-16
+  // (stamp 0 earlier, identical on that date).
+  describe('Stamps genesis anchors', () => {
+
+    async function flagsOf(txid: string): Promise<bigint> {
+      const tx = readTransaction(txid);
+      return DigitalArtifactAnalyserService.analyseTransaction(tx, 0n);
+    }
+
+    // Stamp 0, CP_STAMP_GENESIS_BLOCK 779652 (config.py:457), a 5x5 PNG
+    // in the issuance description
+    it('flags stamp 0 as a Counterparty image stamp', async () => {
+      expect(await flagsOf('17686488353b65b128d19031240478ba50f1387d0ea7e5f188ea7fda78ea06f4')).toBe(
+        OrdpoolTransactionFlags.ordpool_counterparty |
+        OrdpoolTransactionFlags.ordpool_stamp |
+        OrdpoolTransactionFlags.ordpool_stamp_image,
+      );
+    });
+
+    // First SRC-20 deploy (KEVIN), CP_SRC20_GENESIS_BLOCK 788041 (config.py:458):
+    // {"p": "src-20", "op": "deploy", "tick": "Kevin", "max": "690000000", "lim": "420000"}
+    it('flags the first SRC-20 deploy (KEVIN, block 788041) as an SRC-20 deploy', async () => {
+      expect(await flagsOf('23765f9bc6b87e078b1f93ed213f90b9004998336575f726e46f34ddbea5e5f3')).toBe(
+        OrdpoolTransactionFlags.ordpool_counterparty |
+        OrdpoolTransactionFlags.ordpool_stamp |
+        OrdpoolTransactionFlags.ordpool_src20 |
+        OrdpoolTransactionFlags.ordpool_src20_deploy,
+      );
+    });
+
+    // Stamp 64335, block 793068 = BTC_SRC20_GENESIS_BLOCK (config.py:459):
+    // {"p":"src-20","op":"mint","tick":"DYOR","amt":"1000000"}. Every SRC-20
+    // transaction stampchain.io lists for that block is Counterparty-encoded,
+    // below CP_SRC20_END_BLOCK 796000.
+    it('flags an SRC-20 mint in block 793068 as an SRC-20 mint', async () => {
+      expect(await flagsOf('64502bd90bb892bef4d8301f37485bdd982fcefcf3abeb3f53d03e1ec8b7ad44')).toBe(
+        OrdpoolTransactionFlags.ordpool_counterparty |
+        OrdpoolTransactionFlags.ordpool_stamp |
+        OrdpoolTransactionFlags.ordpool_src20 |
+        OrdpoolTransactionFlags.ordpool_src20_mint,
+      );
+    });
+
+    // First SRC-721 (deploy Avime), CP_SRC721_GENESIS_BLOCK 792370 (config.py:461)
+    it('flags the first SRC-721 (block 792370) as SRC-721', async () => {
+      expect(await flagsOf('303f282b785e6343e4e253e64e260c2c4994c29756615f28fd714b4d1797848b')).toBe(
+        OrdpoolTransactionFlags.ordpool_counterparty |
+        OrdpoolTransactionFlags.ordpool_stamp |
+        OrdpoolTransactionFlags.ordpool_src721,
+      );
+    });
+  });
+
   // Full block integration: analyseTransactions sets _ordpoolFlags on every tx
   it('should set _ordpoolFlags on all transactions in block 840,000 via analyseTransactions', async () => {
     // Block 840,000 has CAT-21 mints, rune etchings, inscriptions, and plain txs.
