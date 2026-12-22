@@ -587,6 +587,8 @@ export function validateJson(str: string) {
 const MAX_JSON_GROWTH = 20;
 /** Text up to this many characters is indented whatever it grows by. */
 const SMALL_JSON = 1000;
+/** Indented JSON is never longer than this. */
+const MAX_FORMATTED_JSON = 2_000_000;
 
 /**
  * The white space that indenting `json` adds, counted without building it:
@@ -622,8 +624,8 @@ function indentationOf(json: string, indentation: number): number {
  * Formats a JSON string with indentation for better readability.
  *
  * Deeply nested JSON would become many times longer than its source, mostly
- * spaces, which nobody can read and no page can show: such text is returned
- * as it is.
+ * spaces, and very long JSON fills more than a page can show: text that would
+ * grow past MAX_JSON_GROWTH or MAX_FORMATTED_JSON is returned as it is.
  *
  * @param jsonString - The JSON string to be formatted.
  * @param [indentation=2] - The number of spaces to use for indentation. Default is 2.
@@ -632,8 +634,11 @@ function indentationOf(json: string, indentation: number): number {
  */
 export function formatJSON(jsonString: string, indentation = 2) {
   const parsed = JSON.parse(jsonString);
-  if (jsonString.length > SMALL_JSON && indentationOf(jsonString, indentation) > jsonString.length * MAX_JSON_GROWTH) {
-    return jsonString;
+  if (jsonString.length > SMALL_JSON) {
+    const added = indentationOf(jsonString, indentation);
+    if (added > jsonString.length * MAX_JSON_GROWTH || jsonString.length + added > MAX_FORMATTED_JSON) {
+      return jsonString;
+    }
   }
   return JSON.stringify(parsed, null, indentation);
 }
