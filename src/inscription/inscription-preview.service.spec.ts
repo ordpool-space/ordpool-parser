@@ -192,5 +192,36 @@ describe('InscriptionPreviewService', () => {
     it('throws on invalid JSON (caller is expected to gate on validateJson first)', () => {
       expect(() => formatJSON('not json')).toThrow();
     });
+
+    it('leaves deeply nested JSON as it is, which indenting would make many times longer', () => {
+      const nested = '['.repeat(2000) + ']'.repeat(2000);
+      expect(formatJSON(nested)).toBe(nested);
+      const wide = '['.repeat(100) + '1,'.repeat(5000) + '1' + ']'.repeat(100);
+      expect(formatJSON(wide)).toBe(wide);
+    });
+
+    it('indents JSON up to a length of two million characters and leaves longer JSON as it is', () => {
+      // One entry of a flat list, `1,`, becomes five characters: a line break, two spaces and itself.
+      const list = (entries: number) => JSON.stringify(Array(entries).fill(1));
+      const below = list(399_000);
+      const formatted = formatJSON(below);
+      expect(formatted === JSON.stringify(JSON.parse(below), null, 2)).toBe(true);
+      expect(formatted.length).toBeGreaterThan(1_990_000);
+      expect(formatted.length).toBeLessThanOrEqual(2_000_000);
+      const above = list(401_000);
+      expect(formatJSON(above) === above).toBe(true);
+    });
+
+    it('leaves long JSON of moderate depth as it is, whose growth alone is within bounds', () => {
+      const wide = '['.repeat(18) + '1,'.repeat(200_000) + '1' + ']'.repeat(18);
+      expect(formatJSON(wide) === wide).toBe(true);
+    });
+
+    it('indents long JSON of ordinary depth, brackets inside strings not counted', () => {
+      const value = Array.from({ length: 300 }, (_, i) => ({ id: i, traits: [{ name: '[[[[\\"{{{{', values: [1, 2, 3] }] }));
+      expect(formatJSON(JSON.stringify(value))).toBe(JSON.stringify(value, null, 2));
+      const text = JSON.stringify(['['.repeat(5000)]);
+      expect(formatJSON(text)).toBe(JSON.stringify(JSON.parse(text), null, 2));
+    });
   });
 });

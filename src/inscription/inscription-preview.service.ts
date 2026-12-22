@@ -583,14 +583,62 @@ export function validateJson(str: string) {
   }
 }
 
+/** Indented JSON may be this many times as long as its source; hand-written and generated JSON stays well below. */
+const MAX_JSON_GROWTH = 20;
+/** Text up to this many characters is indented whatever it grows by. */
+const SMALL_JSON = 1000;
+/** Indented JSON is never longer than this. */
+const MAX_FORMATTED_JSON = 2_000_000;
+
+/**
+ * The white space that indenting `json` adds, counted without building it:
+ * every bracket and comma outside a string starts a line, indented by the
+ * brackets open there. (An empty `[]` or `{}` stays on one line, so this is
+ * an upper bound.)
+ */
+function indentationOf(json: string, indentation: number): number {
+  let depth = 0;
+  let added = 0;
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') {
+      inString = true;
+    } else if (c === '[' || c === '{') {
+      depth++;
+      added += 1 + depth * indentation;
+    } else if (c === ']' || c === '}') {
+      depth--;
+      added += 1 + depth * indentation;
+    } else if (c === ',') {
+      added += 1 + depth * indentation;
+    }
+  }
+  return added;
+}
+
 /**
  * Formats a JSON string with indentation for better readability.
  *
+ * Deeply nested JSON would become many times longer than its source, mostly
+ * spaces, and very long JSON fills more than a page can show: text that would
+ * grow past MAX_JSON_GROWTH or MAX_FORMATTED_JSON is returned as it is.
+ *
  * @param jsonString - The JSON string to be formatted.
- * @param [indentation=2] - The number of spaces to use for indentation. Default is 4.
- * @returns The formatted JSON string, or an error message if the input is not valid JSON.
+ * @param [indentation=2] - The number of spaces to use for indentation. Default is 2.
+ * @returns The formatted JSON string.
+ * @throws SyntaxError if the input is not valid JSON.
  */
 export function formatJSON(jsonString: string, indentation = 2) {
   const parsed = JSON.parse(jsonString);
+  if (jsonString.length > SMALL_JSON) {
+    const added = indentationOf(jsonString, indentation);
+    if (added > jsonString.length * MAX_JSON_GROWTH || jsonString.length + added > MAX_FORMATTED_JSON) {
+      return jsonString;
+    }
+  }
   return JSON.stringify(parsed, null, indentation);
 }
