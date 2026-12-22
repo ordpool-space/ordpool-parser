@@ -278,4 +278,16 @@ describe('cat21 mapping contracts', () => {
     expect([hue(colors[2]), hue(colors[4])]).toEqual([51, 11]);
     expect(repoText('src/cat21/cat-color-category.ts')).toContain('four lightness steps of that hue (c1..c4) and an accent c5 at hue + 320°');
   });
+
+  it('PLH-01: every waiting mint gets the same placeholder image and no traits', () => {
+    // Real mints with the block hash left out, as before their confirmation.
+    // Their transaction ids differ, and none of them reaches the image.
+    const waiting = CATS.map(([, txid]) => {
+      const tx = readTransaction(txid);
+      return Cat21ParserService.parse({ ...tx, status: {} });
+    });
+    const placeholder = repoText('testdata/cat21_placeholder.svg');
+    expect(waiting.map(cat => cat?.getImage())).toEqual(CATS.map(() => placeholder));
+    expect(waiting.map(cat => cat?.getTraits())).toEqual(CATS.map(() => null));
+  });
 });

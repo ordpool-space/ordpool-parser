@@ -25,4 +25,5 @@ export const CAT21_MAPPING: readonly MappingRow[] = [
   { id: 'M-11', value: 'canonical: src/cat21/cat21-category.ts', status: 'deliberate', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'MISS-08', value: 'Orange, Green, Red, Blue', status: 'deliberate', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
   { id: 'MISS-09', value: 'c5 hue = (h + 320) % 360', status: 'match', ref: 'D-14', test: 'src/mapping/cat21.contract.spec.ts' },
+  { id: 'PLH-01', value: 'testdata/cat21_placeholder.svg, traits null', status: 'match', ref: '-', test: 'src/mapping/cat21.contract.spec.ts' },
 ];

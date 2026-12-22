@@ -119,6 +119,15 @@ describe('Cat21ParserService', () => {
         expect(actualSvg).toBe(expectedSvg);
       });
     }
+
+    // The image of a waiting mint: a sleeping white cat, the same for every
+    // unconfirmed transaction. cat21.space ships it as a generated file and
+    // compares the bytes.
+    it('should produce identical SVG for the placeholder of an unconfirmed cat', () => {
+      const parsed = Cat21ParserService.parse({ ...baseTxn, status: { block_hash: undefined } });
+      const expectedSvg = fs.readFileSync('testdata/cat21_placeholder.svg', 'utf8');
+      expect(parsed!.getImage()).toBe(expectedSvg);
+    });
   });
 
   // Visual galleries of cats (no assertions) are rendered by `npm run cat21:gallery` (scripts/cat21-gallery.ts).
