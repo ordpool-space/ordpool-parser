@@ -10,15 +10,15 @@ describe('ordpool flag windows', () => {
   it('shows Labitbu only in the collection\'s mint window, 908072 to 908196', () => {
     expect(ORDPOOL_FLAG_WINDOWS.ordpool_labitbu?.first).toBe(908_072);
     expect(ORDPOOL_FLAG_WINDOWS.ordpool_labitbu?.last).toBe(908_196);
-    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_071)).toBe(false);
-    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_072)).toBe(true);
-    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_196)).toBe(true);
-    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_197)).toBe(false);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_071, 'mainnet')).toBe(false);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_072, 'mainnet')).toBe(true);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_196, 'mainnet')).toBe(true);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', 908_197, 'mainnet')).toBe(false);
   });
 
   it('never shows a closed window\'s flag on an unconfirmed transaction', () => {
-    expect(isOrdpoolFlagShownAt('ordpool_labitbu', undefined)).toBe(false);
-    expect(isOrdpoolFlagShownAt('ordpool_labitbu', null)).toBe(false);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', undefined, 'mainnet')).toBe(false);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', null, 'mainnet')).toBe(false);
   });
 
 
@@ -26,11 +26,11 @@ describe('ordpool flag windows', () => {
     const tx = readTransaction(LABITBU_TXID);
     const flags = await DigitalArtifactAnalyserService.analyseTransaction(tx, 1n);
     expect(flags & OrdpoolTransactionFlags.ordpool_labitbu).toBe(OrdpoolTransactionFlags.ordpool_labitbu);
-    expect(ordpoolFlagsShownAt(flags, 908_072)).toBe(flags);
-    expect(ordpoolFlagsShownAt(flags, 980_000)).toBe(flags & ~OrdpoolTransactionFlags.ordpool_labitbu);
-    expect(ordpoolFlagsShownAt(flags, undefined)).toBe(flags & ~OrdpoolTransactionFlags.ordpool_labitbu);
+    expect(ordpoolFlagsShownAt(flags, 908_072, 'mainnet')).toBe(flags);
+    expect(ordpoolFlagsShownAt(flags, 980_000, 'mainnet')).toBe(flags & ~OrdpoolTransactionFlags.ordpool_labitbu);
+    expect(ordpoolFlagsShownAt(flags, undefined, 'mainnet')).toBe(flags & ~OrdpoolTransactionFlags.ordpool_labitbu);
     // the low (upstream) bit passed in stays
-    expect(ordpoolFlagsShownAt(flags, 980_000) & 1n).toBe(1n);
+    expect(ordpoolFlagsShownAt(flags, 980_000, 'mainnet') & 1n).toBe(1n);
   });
 
   it('opens every protocol at its reference indexer\'s first block, a sub-op with its protocol', () => {
@@ -50,7 +50,7 @@ describe('ordpool flag windows', () => {
     ];
     for (const [keys, first] of starts) {
       for (const key of keys) {
-        expect([key, isOrdpoolFlagShownAt(key, first - 1), isOrdpoolFlagShownAt(key, first), isOrdpoolFlagShownAt(key, 980_000), isOrdpoolFlagShownAt(key, undefined)])
+        expect([key, isOrdpoolFlagShownAt(key, first - 1, 'mainnet'), isOrdpoolFlagShownAt(key, first, 'mainnet'), isOrdpoolFlagShownAt(key, 980_000, 'mainnet'), isOrdpoolFlagShownAt(key, undefined, 'mainnet')])
           .toEqual([key, false, true, true, true]);
       }
     }
@@ -73,7 +73,22 @@ describe('ordpool flag windows', () => {
 
   it('takes a pre-launch rune bit off at block 839999 and keeps it from 840000', () => {
     const flags = OrdpoolTransactionFlags.ordpool_rune | OrdpoolTransactionFlags.ordpool_rune_mint | 1n;
-    expect(ordpoolFlagsShownAt(flags, 839_999)).toBe(1n);
-    expect(ordpoolFlagsShownAt(flags, 840_000)).toBe(flags);
+    expect(ordpoolFlagsShownAt(flags, 839_999, 'mainnet')).toBe(1n);
+    expect(ordpoolFlagsShownAt(flags, 840_000, 'mainnet')).toBe(flags);
+  });
+
+  it("reads '' as mainnet, the name mempool's frontend gives it", () => {
+    expect(isOrdpoolFlagShownAt('ordpool_rune', 839_999, '')).toBe(false);
+    expect(isOrdpoolFlagShownAt('ordpool_rune', 840_000, '')).toBe(true);
+    expect(isOrdpoolFlagShownAt('ordpool_labitbu', null, '')).toBe(false);
+  });
+
+  it.each(['testnet', 'testnet4', 'signet', 'regtest'])('shows every flag at every height on %s, whose blocks the windows do not count', (network) => {
+    const keys = Object.keys(OrdpoolTransactionFlags) as OrdpoolFlagKey[];
+    const all = keys.reduce((flags, key) => flags | OrdpoolTransactionFlags[key], 1n);
+    for (const height of [0, 150, 5_000_000, undefined, null]) {
+      expect(keys.filter((key) => !isOrdpoolFlagShownAt(key, height, network))).toEqual([]);
+      expect(ordpoolFlagsShownAt(all, height, network)).toBe(all);
+    }
   });
 });

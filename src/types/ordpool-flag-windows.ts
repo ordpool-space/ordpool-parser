@@ -156,14 +156,23 @@ export const ORDPOOL_FLAG_WINDOWS: Partial<Record<OrdpoolFlagKey, OrdpoolFlagWin
   },
 };
 
+/** Whether `network` is mainnet, the network the windows' heights belong to. mempool's frontend names it '', its backend 'mainnet'. */
+function isMainnet(network: string): boolean {
+  return network === '' || network === 'mainnet';
+}
+
 /**
- * Whether flag `key` can be meaningful at `blockHeight`. `undefined` / `null`
- * is an unconfirmed transaction, which confirms after every known block: an
- * open window includes it, a closed one does not.
+ * Whether flag `key` can be meaningful at `blockHeight` of `network`.
+ * `undefined` / `null` is an unconfirmed transaction, which confirms after
+ * every known block: an open window includes it, a closed one does not.
+ *
+ * The windows are mainnet heights. On any other network ('testnet',
+ * 'testnet4', 'signet', 'regtest', ...) they say nothing, so every flag is
+ * shown there at every height.
  */
-export function isOrdpoolFlagShownAt(key: OrdpoolFlagKey, blockHeight: number | undefined | null): boolean {
+export function isOrdpoolFlagShownAt(key: OrdpoolFlagKey, blockHeight: number | undefined | null, network: string): boolean {
   const window = ORDPOOL_FLAG_WINDOWS[key];
-  if (!window) {
+  if (!window || !isMainnet(network)) {
     return true;
   }
   if (blockHeight === undefined || blockHeight === null) {
@@ -172,11 +181,11 @@ export function isOrdpoolFlagShownAt(key: OrdpoolFlagKey, blockHeight: number | 
   return blockHeight >= window.first && (window.last === undefined || blockHeight <= window.last);
 }
 
-/** `flags` without the bits of the flags not shown at `blockHeight`. */
-export function ordpoolFlagsShownAt(flags: bigint, blockHeight: number | undefined | null): bigint {
+/** `flags` without the bits of the flags not shown at `blockHeight` of `network` (see isOrdpoolFlagShownAt). */
+export function ordpoolFlagsShownAt(flags: bigint, blockHeight: number | undefined | null, network: string): bigint {
   let shown = flags;
   for (const key of Object.keys(ORDPOOL_FLAG_WINDOWS) as OrdpoolFlagKey[]) {
-    if (!isOrdpoolFlagShownAt(key, blockHeight)) {
+    if (!isOrdpoolFlagShownAt(key, blockHeight, network)) {
       shown &= ~OrdpoolTransactionFlags[key];
     }
   }
