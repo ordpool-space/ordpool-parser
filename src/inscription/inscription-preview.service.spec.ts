@@ -192,5 +192,19 @@ describe('InscriptionPreviewService', () => {
     it('throws on invalid JSON (caller is expected to gate on validateJson first)', () => {
       expect(() => formatJSON('not json')).toThrow();
     });
+
+    it('leaves deeply nested JSON as it is, which indenting would make many times longer', () => {
+      const nested = '['.repeat(2000) + ']'.repeat(2000);
+      expect(formatJSON(nested)).toBe(nested);
+      const wide = '['.repeat(100) + '1,'.repeat(5000) + '1' + ']'.repeat(100);
+      expect(formatJSON(wide)).toBe(wide);
+    });
+
+    it('indents long JSON of ordinary depth, brackets inside strings not counted', () => {
+      const value = Array.from({ length: 300 }, (_, i) => ({ id: i, traits: [{ name: '[[[[\\"{{{{', values: [1, 2, 3] }] }));
+      expect(formatJSON(JSON.stringify(value))).toBe(JSON.stringify(value, null, 2));
+      const text = JSON.stringify(['['.repeat(5000)]);
+      expect(formatJSON(text)).toBe(JSON.stringify(JSON.parse(text), null, 2));
+    });
   });
 });
