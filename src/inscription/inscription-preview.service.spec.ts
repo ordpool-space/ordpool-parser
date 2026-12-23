@@ -193,6 +193,27 @@ describe('InscriptionPreviewService', () => {
       expect(() => formatJSON('not json')).toThrow();
     });
 
+    it('keeps numbers, repeated keys, the key order and escapes as they are written', () => {
+      expect(formatJSON('{"b":12345678901234567890,"1":1.0,"a":1,"a":2,"u":"\\u00fc \\" , }"}')).toBe([
+        '{',
+        '  "b": 12345678901234567890,',
+        '  "1": 1.0,',
+        '  "a": 1,',
+        '  "a": 2,',
+        '  "u": "\\u00fc \\" , }"',
+        '}',
+      ].join('\n'));
+    });
+
+    it('lays out nested, empty and already indented JSON as JSON.stringify does', () => {
+      const value = { a: [], b: {}, c: [1, [true, null], { d: 'x' }], e: '' };
+      const expected = JSON.stringify(value, null, 2);
+      expect(formatJSON(JSON.stringify(value))).toBe(expected);
+      expect(formatJSON(JSON.stringify(value, null, '\t'))).toBe(expected);
+      expect(formatJSON('{ "a" : [ ] }')).toBe('{\n  "a": []\n}');
+      expect(formatJSON(' "text" ')).toBe('"text"');
+    });
+
     it('leaves deeply nested JSON as it is, which indenting would make many times longer', () => {
       const nested = '['.repeat(2000) + ']'.repeat(2000);
       expect(formatJSON(nested)).toBe(nested);
