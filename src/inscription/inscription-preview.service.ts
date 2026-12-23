@@ -1,5 +1,6 @@
 import { INVALID_COMPRESSED_DATA_MESSAGE, MAX_DECOMPRESSED_SIZE, MAX_DECOMPRESSED_SIZE_MESSAGE } from '../lib/brotli-decode';
 import { binaryStringToBase64, bytesToBinaryString, unicodeStringToBytes } from '../lib/conversions';
+import { jsonTokens } from '../lib/json-tokens';
 import { ParsedInscription } from '../types/parsed-inscription';
 
 export interface PreviewInstructions {
@@ -623,6 +624,10 @@ function indentationOf(json: string, indentation: number): number {
 /**
  * Formats a JSON string with indentation for better readability.
  *
+ * Every key and value stays exactly as it is written, only the white space
+ * between them changes: large numbers, repeated keys, the order of the keys
+ * and escape sequences are shown as inscribed.
+ *
  * Deeply nested JSON would become many times longer than its source, mostly
  * spaces, and very long JSON fills more than a page can show: text that would
  * grow past MAX_JSON_GROWTH or MAX_FORMATTED_JSON is returned as it is.
@@ -633,12 +638,39 @@ function indentationOf(json: string, indentation: number): number {
  * @throws SyntaxError if the input is not valid JSON.
  */
 export function formatJSON(jsonString: string, indentation = 2) {
-  const parsed = JSON.parse(jsonString);
+  JSON.parse(jsonString); // throws on invalid JSON
   if (jsonString.length > SMALL_JSON) {
     const added = indentationOf(jsonString, indentation);
     if (added > jsonString.length * MAX_JSON_GROWTH || jsonString.length + added > MAX_FORMATTED_JSON) {
       return jsonString;
     }
   }
-  return JSON.stringify(parsed, null, indentation);
+
+  const parts: string[] = [];
+  let depth = 0;
+  let opened = false; // the previous token opened a list or an object
+  const newLine = () => '\n' + ' '.repeat(depth * indentation);
+
+  for (const token of jsonTokens(jsonString)) {
+    if (token === ']' || token === '}') {
+      depth--;
+      parts.push(opened ? token : newLine() + token); // `[]` and `{}` stay on one line
+      opened = false;
+      continue;
+    }
+    if (opened) {
+      parts.push(newLine());
+      opened = false;
+    }
+    parts.push(token);
+    if (token === '[' || token === '{') {
+      depth++;
+      opened = true;
+    } else if (token === ',') {
+      parts.push(newLine());
+    } else if (token === ':') {
+      parts.push(' ');
+    }
+  }
+  return parts.join('');
 }
