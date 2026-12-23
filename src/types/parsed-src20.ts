@@ -1,7 +1,7 @@
 import { jsonTokens } from "../lib/json-tokens";
 import { DigitalArtifact } from "./digital-artifact";
 import { parseProtocolJson } from "./parsed-protocol";
-import { SRC20_TICK_CHARSET } from "./src20-tick-charset";
+import { isSrc20TickerCharacter } from "../stamp/src20-ticker-characters";
 
 export interface ParsedSrc20 extends DigitalArtifact {
 
@@ -206,7 +206,7 @@ export function getSrc20Flaws(parsed: Src20Parsed): Src20Flaw[] {
     if (tickChars.length > 5) {
       flaws.push('ticker_too_long');
     }
-    if (!tickChars.every(char => SRC20_TICK_CHARSET.has(char))) {
+    if (!tickChars.every(isSrc20TickerCharacter)) {
       flaws.push('invalid_ticker');
     }
   }

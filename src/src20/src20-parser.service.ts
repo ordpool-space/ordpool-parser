@@ -1,5 +1,7 @@
+import { bytesToUnicodeString } from '../lib/conversions';
 import { assertEsploraShape } from '../lib/transaction-shape';
-import { decryptStampMultisig, isActiveAt, STAMP_HEIGHTS } from '../stamp/stamp-parser.service.helper';
+import { multisigText, stampOutputs } from '../stamp/stamp-outputs';
+import { FIRST_MULTISIG_TEXT_HEIGHT } from '../stamp/stamp-reader';
 import { DigitalArtifactType } from "../types/digital-artifact";
 import { OnParseError } from '../types/parser-options';
 import { ParsedSrc20 } from "../types/parsed-src20";
@@ -36,7 +38,7 @@ export class Src20ParserService {
 
   /**
    * Decodes an ARC4 multisig stamp whose content starts with `stamp:`, with the
-   * same rules as StampParserService's multisig path (decryptStampMultisig):
+   * same rules as StampParserService's multisig path (multisigText):
    * strict 1-of-3 multisig, a burnkey in the third slot, the declared length
    * within the payload, and block 793,068 or later. The content is returned
    * without checking the `p` field; StampParserService routes by protocol.
@@ -56,14 +58,16 @@ export class Src20ParserService {
 
     try {
       const blockHeight = transaction.status?.block_height;
-      if (!isActiveAt(blockHeight, STAMP_HEIGHTS.BTC_SRC20_GENESIS_BLOCK)) {
+      if (blockHeight !== undefined && blockHeight < FIRST_MULTISIG_TEXT_HEIGHT) {
         return null;
       }
 
-      const content = decryptStampMultisig(transaction);
-      if (content === null) {
+      const outputs = stampOutputs(transaction.vout.map(output => output.scriptpubkey));
+      const payload = outputs && multisigText(outputs, transaction.vin[0]?.txid);
+      if (!payload) {
         return null;
       }
+      const content = bytesToUnicodeString(payload);
 
       return {
         type: DigitalArtifactType.Src20,

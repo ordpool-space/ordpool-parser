@@ -1,7 +1,8 @@
 import { CBOR } from '../lib/cbor';
 import { bytesToHex } from '../lib/conversions';
 import { CP_EXTENDED_MIME_TYPES_BLOCK, decodeCounterpartyIssuance } from './counterparty-issuance';
-import { decodeStampBase64, isCanonicalBase64, lenientBase64Decode, parseBase64FromDescription } from './stamp-description';
+import { decodeLeniently, isWellFormedBase64, stampBase64, stampDescription } from './stamp-description';
+import { readStamp } from './stamp-reader';
 
 /**
  * Byte-level vectors for the description helpers. Expected values are what
@@ -25,7 +26,7 @@ const concat = (...parts: Uint8Array[]) => {
   return out;
 };
 
-describe('lenientBase64Decode (lenient_b64decode)', () => {
+describe('decodeLeniently (lenient_b64decode)', () => {
 
   it.each([
     ['QUJD', '414243'],
@@ -41,15 +42,15 @@ describe('lenientBase64Decode (lenient_b64decode)', () => {
     // A pad count resets on the next alphabet character
     ['Q==Q=QU', '410414'],
   ])('%j decodes to %s', (input, expected) => {
-    expect(hex(lenientBase64Decode(input))).toBe(expected);
+    expect(hex(decodeLeniently(input))).toBe(expected);
   });
 
   it.each(['QUI', 'Q', 'QU=I', 'QUJDRA=', 'QQ=', 'QQ', 'Q===', 'QUJDé'])('%j raises', input => {
-    expect(lenientBase64Decode(input)).toBeNull();
+    expect(decodeLeniently(input)).toBeNull();
   });
 });
 
-describe('parseBase64FromDescription (parse_base64_from_description)', () => {
+describe('stampDescription (parse_base64_from_description)', () => {
 
   it.each([
     ['stamp:QUJD', 'QUJD', ''],
@@ -65,35 +66,38 @@ describe('parseBase64FromDescription (parse_base64_from_description)', () => {
     ['a stamp:QUJD stamp:QQ==', 'QUJD stamp:QQ==', ''],
     ['stamp:　QUJD　', 'QUJD', ''],
   ])('%j gives base64 %j and MIME type %j', (description, base64, mimeType) => {
-    expect(parseBase64FromDescription(description)).toEqual({ base64, mimeType });
+    expect(stampDescription(description)).toEqual({ data: base64, declaredMimeType: mimeType });
   });
 
   it('a description without `stamp:`, or none, gives neither', () => {
-    expect(parseBase64FromDescription('nothing')).toEqual({ base64: null, mimeType: null });
-    expect(parseBase64FromDescription(null)).toEqual({ base64: null, mimeType: null });
+    expect(stampDescription('nothing')).toEqual({ data: null, declaredMimeType: null });
+    expect(stampDescription(null)).toEqual({ data: null, declaredMimeType: null });
   });
 });
 
-describe('decodeStampBase64 (decode_base64)', () => {
+describe('stampBase64 (decode_base64)', () => {
 
   it('check_valid_base64_string: alphabet, at most two `=` at the end, length a multiple of 4', () => {
-    expect(isCanonicalBase64('QUJD')).toBe(true);
-    expect(isCanonicalBase64('QQ==')).toBe(true);
-    expect(isCanonicalBase64('QQ=')).toBe(false);
-    expect(isCanonicalBase64('Q===')).toBe(false);
-    expect(isCanonicalBase64('QU,J')).toBe(false);
-    expect(isCanonicalBase64('')).toBe(false);
+    expect(isWellFormedBase64('QUJD')).toBe(true);
+    expect(isWellFormedBase64('QQ==')).toBe(true);
+    expect(isWellFormedBase64('QQ=')).toBe(false);
+    expect(isWellFormedBase64('Q===')).toBe(false);
+    expect(isWellFormedBase64('QU,J')).toBe(false);
+    expect(isWellFormedBase64('')).toBe(false);
   });
 
   it('repairs padding up to 784,550, decodes leniently below 833,000 and canonically from it', () => {
-    expect(hex(decodeStampBase64('QQ', 784_550))).toBe('41');
-    expect(decodeStampBase64('QQ', 784_551)).toBeNull();
-    expect(hex(decodeStampBase64('QU,JD', 832_999))).toBe('414243');
-    expect(decodeStampBase64('QU,JD', 833_000)).toBeNull();
-    expect(hex(decodeStampBase64('QUJD', 833_000))).toBe('414243');
-    expect(decodeStampBase64('QU,JD', undefined)).toBeNull();
-    expect(hex(decodeStampBase64('QUJD', undefined))).toBe('414243');
-    expect(decodeStampBase64(null, 800_000)).toBeNull();
+    expect(hex(stampBase64('QQ', 784_550))).toBe('41');
+    expect(stampBase64('QQ', 784_551)).toBeNull();
+    expect(hex(stampBase64('QU,JD', 832_999))).toBe('414243');
+    expect(stampBase64('QU,JD', 833_000)).toBeNull();
+    expect(hex(stampBase64('QUJD', 833_000))).toBe('414243');
+    expect(stampBase64('QU,JD', undefined)).toBeNull();
+    expect(hex(stampBase64('QUJD', undefined))).toBe('414243');
+    // Without base64 the issuance is a stamp without a file
+    const issuance = { assetName: 'A95428956661682177', quantity: 1n, description: 'stamp:' };
+    expect(readStamp({ height: 800_000, scripts: [], firstInputTxid: undefined, issuance }))
+      .toEqual({ kind: 'stamp', file: new Uint8Array(0), mimeType: null, suffix: null, class: 'cursed' });
   });
 });
 

@@ -1,14 +1,13 @@
 import { CP_TAPROOT_SUPPORT_BLOCK } from '../counterparty/counterparty-parser.service.helper';
 import { CBOR } from '../lib/cbor';
-import { bytesToHex } from '../lib/conversions';
-import { pythonUtf8Decode } from './stamp-mime';
+import { bytesToHex, bytesToStrictUnicodeString } from '../lib/conversions';
 
 /**
  * The fields of a Counterparty issuance message a stamp needs, decoded as
  * counterparty-core `issuance.unpack` does (lib/messages/issuance.py:614-860,
  * CounterpartyXCP/counterparty-core 1cad18a5843bdbb58070060deaf293ef8c7b92fe).
  *
- * Only the formats in force from block 779,652 (`CP_STAMP_GENESIS_BLOCK`, the
+ * Only the formats in force from block 779,652 (`FIRST_STAMP_HEIGHT`, the
  * first stamp) are modelled: from `issuance_asset_serialization_format`
  * 753500 (`>QQ???`, 19 bytes; subasset `>QQ???B`, 20 bytes) and after
  * `pascal_string_removed` 745825 (description is the raw tail), plus the CBOR
@@ -129,10 +128,11 @@ function decodeCbor(message: Uint8Array, subasset: boolean, blockHeight: number 
       return LEGACY_FALLBACK;
     }
     if (kind === 'text') {
-      description = pythonUtf8Decode(rawDescription);
-      if (description === null) {
+      const text = bytesToStrictUnicodeString(rawDescription);
+      if (text === undefined) {
         return LEGACY_FALLBACK;
       }
+      description = text;
     } else {
       description = bytesToHex(rawDescription);
     }
@@ -150,11 +150,11 @@ function decodeCbor(message: Uint8Array, subasset: boolean, blockHeight: number 
  * '' when the bytes are not UTF-8, or null for `0xC0 "NULL"`.
  */
 function decodeLegacyDescription(bytes: Uint8Array): string | null {
-  const text = pythonUtf8Decode(bytes);
-  if (text !== null) {
+  const text = bytesToStrictUnicodeString(bytes);
+  if (text !== undefined) {
     return text;
   }
-  if (bytes[0] === DESCRIPTION_MARK_BYTE && pythonUtf8Decode(bytes.subarray(1)) === DESCRIPTION_NULL_ACTION) {
+  if (bytes[0] === DESCRIPTION_MARK_BYTE && bytesToStrictUnicodeString(bytes.subarray(1)) === DESCRIPTION_NULL_ACTION) {
     return null;
   }
   return '';

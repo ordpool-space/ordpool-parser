@@ -1,5 +1,5 @@
 import { DigitalArtifact } from './digital-artifact';
-import { StampClassification } from '../stamp/stamp-classification';
+import { StampClass } from '../stamp/stamp-class';
 
 /**
  * A Stamp -- NFT image stored on Bitcoin L1.
@@ -19,7 +19,7 @@ export interface ParsedStamp extends DigitalArtifact {
   /**
    * The MIME type stampchain records (`stamp_mimetype`, e.g. 'image/png',
    * 'image/svg+xml', 'text/html', 'text/plain'), detected as stampchain does
-   * (src/stamp/stamp-mime.ts). 'application/octet-stream' for a BMN file,
+   * (src/stamp/stamp-file-type.ts). 'application/octet-stream' for a BMN file,
    * where stampchain records none.
    */
   contentType: string;
@@ -27,7 +27,7 @@ export interface ParsedStamp extends DigitalArtifact {
   /**
    * The file suffix stampchain derives from the MIME type (`file_suffix`):
    * the MIME subtype, 'svg' for SVG, 'js' for JavaScript, 'bmn' for a BMN
-   * file, 'json' for JSON. A suffix in INVALID_BTC_STAMP_SUFFIX makes the
+   * file, 'json' for JSON. A suffix in POOR_SUFFIXES (stamp-class.ts) makes the
    * stamp cursed. Null for a classic stamp whose description base64 does not
    * decode: stampchain records it without a file (`handle_unknown_type`).
    */
@@ -49,7 +49,7 @@ export interface ParsedStamp extends DigitalArtifact {
    * issuance, a reissue of an asset that already carries a stamp (stampchain
    * drops it), and the subasset name of a numeric asset.
    */
-  classification: StampClassification | null;
+  classification: StampClass | null;
 
   /**
    * The raw file bytes.

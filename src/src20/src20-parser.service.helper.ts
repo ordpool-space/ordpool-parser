@@ -1,7 +1,7 @@
-import { STAMP_BURNKEYS } from '../stamp/stamp-parser.service.helper';
+import { BURN_KEYS } from '../stamp/stamp-outputs';
 
 // The five key-burn public keys of stampchain config.py:603-609.
-export const knownKeyBurnAddresses = STAMP_BURNKEYS;
+export const knownKeyBurnAddresses: readonly string[] = [...BURN_KEYS];
 
 /**
  * Checks if a given transaction contains any known stamps key burn addresses
@@ -9,7 +9,7 @@ export const knownKeyBurnAddresses = STAMP_BURNKEYS;
  *
  * This method doesn't extract public keys, but searches the scriptpubkey strings for known burn addresses.
  * There could be potential false positives if the scriptpubkey includes the same strings in an unrelated context.
- * A quick pre-filter only: the parsers decide with decryptStampMultisig, which
+ * A quick pre-filter only: the parsers decide with multisigText, which
  * reads the burnkey from the third key of a strict 1-of-3 multisig.
  *
  * @param transaction - The Bitcoin transaction to check.

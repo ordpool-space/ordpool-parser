@@ -6,7 +6,7 @@ import { CBOR } from './lib/cbor';
 import { bytesToHex } from './lib/conversions';
 import { assembleOtsFile, parseOtsFile, sliceOpsBeforeAttestation } from './ots/ots-parser.service';
 import { OtsNode } from './ots/parsed-ots';
-import { isStampJavascript } from './stamp/stamp-mime';
+import { readsAsJavaScript } from './stamp/stamp-file-type';
 import { isValidBrc20Amount } from './types/parsed-brc20';
 import { TransactionSimplePlus } from './types/transaction-simple';
 
@@ -106,7 +106,7 @@ describe('stamp files that look like the start of a script', () => {
       const text = (start + filler.repeat(size)).slice(0, size - end.length) + end;
       const data = ascii(text);
       let result: boolean | undefined;
-      expect(cpuMs(() => { result = isStampJavascript(data); })).toBeLessThan(LIMIT_MS);
+      expect(cpuMs(() => { result = readsAsJavaScript(data); })).toBeLessThan(LIMIT_MS);
       expect(result).toBe(false);
     }
   });
@@ -157,7 +157,7 @@ describe('stamp files that look like the start of a script', () => {
     ['import a afrom "b"', false],
     ['import a from from "b"', true],
   ])('reads %j as script: %s', (text, expected) => {
-    expect(isStampJavascript(ascii(text))).toBe(expected);
+    expect(readsAsJavaScript(ascii(text))).toBe(expected);
   });
 });
 

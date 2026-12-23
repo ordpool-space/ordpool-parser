@@ -44,7 +44,7 @@ const SRC721_TXID = 'b74313d300902c0cdf88dc101fb8f4c9ab7ad89c978edd30ca4ee7987cc
 
 // Real mainnet SRC-20 transfer via OLGA (block 866,000)
 // Raw P2WSH data: [length=63] stamp:{"p":"src-20","op":"transfer","tick":"mbtc","amt":150100}
-// This exercises the stamp: prefix stripping code path in extractSrcOlgaData()
+// This exercises the stamp: prefix stripping code path in witnessText()
 const SRC20_OLGA_TXID = '04460b129b970e53de19860f52a276358b5fe7dffc2bb25f7d35cefa62a1755e';
 
 // Stamp #1222271 -- JPEG photo, 68 P2WSH outputs, 2162 bytes

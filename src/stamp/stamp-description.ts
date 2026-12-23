@@ -1,136 +1,118 @@
-import { pythonStrip } from './stamp-mime';
+import { hasMoreCodePointsThan, trimWide } from './text';
 
-/**
- * The classic stamp: `stamp:<mime>;<base64>` or `stamp:<base64>` in the
- * description of a Counterparty issuance, read as stampchain-io/btc_stamps
- * does (b6366fd2198667884d7b5946d6979b1132c79607).
- */
+export interface StampDescription {
+  /** Null without a stamp, empty when the description names no usable type. */
+  declaredMimeType: string | null;
+  /** The base64 text, null when there is none. */
+  data: string | null;
+}
 
-/**
- * Heights of the base64 rules (indexer/src/config.py): `STOP_BASE64_REPAIR`
- * (:495), up to which missing padding is added, and `CP_P2WSH_FEAT_BLOCK_START`
- * (:469), from which the base64 string must be canonical.
- */
-export const STAMP_BASE64_HEIGHTS = {
-  STOP_BASE64_REPAIR: 784_550,
-  CP_P2WSH_FEAT_BLOCK_START: 833_000,
-} as const;
+const STAMP_PREFIX = 'stamp:';
 
-/** Python `len(str)`: code points, not UTF-16 units. */
-function codePointLength(text: string): number {
-  return Array.from(text).length;
+const LONGEST_MIME_TYPE = 255;
+
+/** Up to this height missing `=` characters are filled up. */
+export const LAST_HEIGHT_WITH_FILLED_PADDING = 784550;
+
+/** From this height only well-formed base64 is a file. */
+export const FIRST_STRICT_HEIGHT = 833000;
+
+/** True when the description announces a stamp. */
+export function announcesStamp(description: string | null): boolean {
+  return description !== null && description.toLowerCase().includes(STAMP_PREFIX);
+}
+
+/** Splits a description of the form `stamp:<MIME type>;<base64>`, where the type is optional. */
+export function stampDescription(description: string | null): StampDescription {
+  const prefixStart = description === null ? -1 : description.toLowerCase().indexOf(STAMP_PREFIX);
+  if (description === null || prefixStart === -1) {
+    return { declaredMimeType: null, data: null };
+  }
+  const rest = trimWide(description.slice(prefixStart + STAMP_PREFIX.length));
+  const separator = rest.indexOf(';');
+  return {
+    declaredMimeType: separator === -1 ? '' : readMimeType(rest.slice(0, separator)),
+    data: readData(rest.slice(separator + 1)),
+  };
+}
+
+function readMimeType(text: string): string {
+  return hasMoreCodePointsThan(text, LONGEST_MIME_TYPE) ? '' : trimWide(text);
+}
+
+function readData(text: string): string | null {
+  return hasMoreCodePointsThan(text, 1) ? trimWide(text) : null;
 }
 
 /**
- * `parse_base64_from_description` (index_core/base64_utils.py:102-125): the
- * text after the first `stamp:` (case-insensitive), stripped; before a `;` is
- * the MIME type ('' when longer than 255), after it the base64. A base64 part
- * of one character or less is null. Null and null when there is no `stamp:`.
+ * Decodes the base64 data of a description.
+ *
+ * @param data - The text behind the MIME type.
+ * @param height - Block height of the transaction, undefined while unconfirmed.
+ * @returns The bytes, or null when the data is no file.
  */
-export function parseBase64FromDescription(description: string | null): { base64: string | null, mimeType: string | null } {
-  if (description === null) {
-    return { base64: null, mimeType: null };
+export function stampBase64(data: string, height: number | undefined): Uint8Array | null {
+  const effectiveHeight = height ?? Infinity;
+  if (effectiveHeight >= FIRST_STRICT_HEIGHT && !isWellFormedBase64(data)) {
+    return null;
   }
-  const index = description.toLowerCase().indexOf('stamp:');
-  if (index === -1) {
-    return { base64: null, mimeType: null };
-  }
-  const search = pythonStrip(description.slice(index + 6));
-  const semicolon = search.indexOf(';');
-  if (semicolon !== -1) {
-    const mimeType = search.slice(0, semicolon);
-    const base64 = search.slice(semicolon + 1);
-    return {
-      mimeType: codePointLength(mimeType) <= 255 ? pythonStrip(mimeType) : '',
-      base64: codePointLength(base64) > 1 ? pythonStrip(base64) : null,
-    };
-  }
-  return { mimeType: '', base64: codePointLength(search) > 1 ? pythonStrip(search) : null };
+  return decodeLeniently(effectiveHeight <= LAST_HEIGHT_WITH_FILLED_PADDING ? fillPadding(data) : data);
 }
 
-/**
- * `check_valid_base64_string` (index_core/util.py:249-262): only the base64
- * alphabet, up to two `=` at the end, length a multiple of 4.
- */
-export function isCanonicalBase64(base64: string): boolean {
-  return /^[A-Za-z0-9+/]+={0,2}$/.test(base64) && base64.length % 4 === 0;
+export function isWellFormedBase64(data: string): boolean {
+  const paddingLength = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  const characters = data.slice(0, data.length - paddingLength);
+  return data.length % 4 === 0 && characters.length > 0 && !/[^A-Za-z0-9+/]/.test(characters);
 }
 
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function fillPadding(data: string): string {
+  return data + '='.repeat((4 - data.length % 4) % 4);
+}
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** The 6-bit value of every ASCII character, -1 outside of the alphabet. */
+const SIX_BIT_VALUES = Int8Array.from({ length: 0x80 }, (_, code) => ALPHABET.indexOf(String.fromCharCode(code)));
+
+const EQUALS_SIGN = 0x3d;
 
 /**
- * `lenient_b64decode` (index_core/base64_utils.py:16-100), CPython 3.10's
- * non-strict `a2b_base64`: characters outside the alphabet are skipped, a `=`
- * that completes a quantum ends decoding, a dangling character or a group of
- * 2-3 characters without padding is an error (null). Non-ASCII input is an
- * error, as `str.encode("ascii")` raises.
+ * Decodes base64 and skips foreign ASCII characters. Decoding ends at the
+ * first `=` run that completes a group, what follows is not looked at. Null
+ * for non-ASCII characters before that end, and for an incomplete last group.
  */
-export function lenientBase64Decode(base64: string): Uint8Array | null {
-  const out: number[] = [];
-  let quadPos = 0;
-  let leftChar = 0;
-  let pads = 0;
-  for (let i = 0; i < base64.length; i++) {
-    const code = base64.charCodeAt(i);
-    if (code > 0x7f) {
+export function decodeLeniently(data: string): Uint8Array | null {
+  const bytes = new Uint8Array(Math.ceil(data.length * 3 / 4));
+  let byteCount = 0;
+  let groupSize = 0;
+  let equalsRun = 0;
+  let previousValue = 0;
+
+  for (let at = 0; at < data.length; at++) {
+    const code = data.charCodeAt(at);
+    if (code >= SIX_BIT_VALUES.length) {
       return null;
     }
-    if (code === 0x3d) {
-      pads++;
-      if (quadPos >= 2 && quadPos + pads >= 4) {
-        return Uint8Array.from(out);
+    if (code === EQUALS_SIGN) {
+      equalsRun++;
+      if (groupSize >= 2 && groupSize + equalsRun === 4) {
+        return bytes.slice(0, byteCount);
       }
       continue;
     }
-    const value = BASE64_ALPHABET.indexOf(base64[i]);
+    const value = SIX_BIT_VALUES[code];
     if (value === -1) {
       continue;
     }
-    pads = 0;
-    if (quadPos === 0) {
-      quadPos = 1;
-      leftChar = value;
-    } else if (quadPos === 1) {
-      quadPos = 2;
-      out.push(((leftChar << 2) | (value >> 4)) & 0xff);
-      leftChar = value & 0x0f;
-    } else if (quadPos === 2) {
-      quadPos = 3;
-      out.push(((leftChar << 4) | (value >> 2)) & 0xff);
-      leftChar = value & 0x03;
-    } else {
-      quadPos = 0;
-      out.push(((leftChar << 6) | value) & 0xff);
-      leftChar = 0;
+    equalsRun = 0;
+    if (groupSize > 0) {
+      // Characters 2, 3 and 4 of a group bring 2, 4 and 6 bits to the byte that
+      // the character before began. The assignment cuts it to 8 bits.
+      const bitsTaken = groupSize * 2;
+      bytes[byteCount++] = (previousValue << bitsTaken) | (value >> (6 - bitsTaken));
     }
+    previousValue = value;
+    groupSize = (groupSize + 1) % 4;
   }
-  return quadPos === 0 ? Uint8Array.from(out) : null;
-}
-
-/**
- * `decode_base64` (index_core/stamp.py:148-214): null when the stamp has no
- * file.
- * - from block 833,000 the string must pass `check_valid_base64_string`;
- * - up to block 784,550 missing `=` padding is added first
- *   (`decode_base64_with_repair`, :217-230);
- * - then `lenient_b64decode`.
- *
- * The second tier, `pybase64.b64decode`, runs only after `lenient_b64decode`
- * raised; it is not modelled, its result counts as no file. An unconfirmed
- * transaction is above both heights.
- */
-export function decodeStampBase64(base64: string | null, blockHeight: number | undefined): Uint8Array | null {
-  if (base64 === null) {
-    return null;
-  }
-  if (blockHeight === undefined || blockHeight >= STAMP_BASE64_HEIGHTS.CP_P2WSH_FEAT_BLOCK_START) {
-    if (!isCanonicalBase64(base64)) {
-      return null;
-    }
-  }
-  if (blockHeight !== undefined && blockHeight <= STAMP_BASE64_HEIGHTS.STOP_BASE64_REPAIR) {
-    const missing = base64.length % 4;
-    return lenientBase64Decode(missing ? base64 + '='.repeat(4 - missing) : base64);
-  }
-  return lenientBase64Decode(base64);
+  return groupSize === 0 ? bytes.slice(0, byteCount) : null;
 }

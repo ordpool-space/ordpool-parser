@@ -2,7 +2,10 @@ import { readTransaction } from '../../../testdata/test.helper';
 import { Src20ParserService } from '../../src20/src20-parser.service';
 import { knownKeyBurnAddresses } from '../../src20/src20-parser.service.helper';
 import { StampParserService } from '../../stamp/stamp-parser.service';
-import { readCpIssuanceOutputs, STAMP_BURNKEYS, STAMP_HEIGHTS } from '../../stamp/stamp-parser.service.helper';
+import { BURN_KEYS, FIRST_WITNESS_TEXT_HEIGHT, stampOutputs } from '../../stamp/stamp-outputs';
+import {
+  FIRST_FILE_IN_OUTPUTS_HEIGHT, FIRST_MULTISIG_TEXT_HEIGHT, FIRST_SRC101_HEIGHT, FIRST_SRC721_HEIGHT, FIRST_STAMP_HEIGHT, SRC20_ISSUANCE_END_HEIGHT,
+} from '../../stamp/stamp-reader';
 import { ParsedSrc101 } from '../../types/parsed-src101';
 import { getSrc101Flaws, parseSrc101Content } from '../../types/parsed-src101';
 import { getSrc20Flaws, parseSrc20Content } from '../../types/parsed-src20';
@@ -11,10 +14,10 @@ import { ParsedStamp } from '../../types/parsed-stamp';
 import { createHash } from 'crypto';
 import { CP_TAPROOT_SUPPORT_BLOCK } from '../../counterparty/counterparty-parser.service.helper';
 import { CounterpartyParserService } from '../../counterparty/counterparty-parser.service';
-import { classifyStamp } from '../../stamp/stamp-classification';
+import { POOR_SUFFIXES, stampClass } from '../../stamp/stamp-class';
 import { decodeCounterpartyIssuance } from '../../stamp/counterparty-issuance';
-import { STAMP_BASE64_HEIGHTS } from '../../stamp/stamp-description';
-import { detectStampFileType, INVALID_BTC_STAMP_SUFFIX } from '../../stamp/stamp-mime';
+import { FIRST_STRICT_HEIGHT, LAST_HEIGHT_WITH_FILLED_PADDING } from '../../stamp/stamp-description';
+import { stampFileType } from '../../stamp/stamp-file-type';
 
 /**
  * Contract tests for section "Stamps and the SRC family" of
@@ -27,6 +30,17 @@ import { detectStampFileType, INVALID_BTC_STAMP_SUFFIX } from '../../stamp/stamp
  * sets only `status.block_height`: the decode rules depend on the confirming
  * height, and every transaction was unconfirmed (no height) first.
  */
+
+/** The activation heights by their stampchain config.py names. */
+const HEIGHTS = {
+  CP_STAMP_GENESIS_BLOCK: FIRST_STAMP_HEIGHT,
+  CP_SRC20_END_BLOCK: SRC20_ISSUANCE_END_HEIGHT,
+  CP_P2WSH_FEAT_BLOCK_START: FIRST_FILE_IN_OUTPUTS_HEIGHT,
+  BTC_SRC20_GENESIS_BLOCK: FIRST_MULTISIG_TEXT_HEIGHT,
+  BTC_SRC20_OLGA_BLOCK: FIRST_WITNESS_TEXT_HEIGHT,
+  CP_SRC721_GENESIS_BLOCK: FIRST_SRC721_HEIGHT,
+  BTC_SRC101_GENESIS_BLOCK: FIRST_SRC101_HEIGHT,
+};
 
 /** SRC-20 transfer via OLGA (P2WSH after the first output), block 866,000. */
 const SRC20_OLGA = '04460b129b970e53de19860f52a276358b5fe7dffc2bb25f7d35cefa62a1755e';
@@ -166,7 +180,7 @@ describe('stamps mapping contracts', () => {
   });
 
   it('STAMP-02: activation heights gate each path, an unconfirmed transaction is above all of them', () => {
-    expect(STAMP_HEIGHTS).toEqual({
+    expect(HEIGHTS).toEqual({
       CP_STAMP_GENESIS_BLOCK: 779_652,
       CP_SRC20_END_BLOCK: 796_000,
       CP_P2WSH_FEAT_BLOCK_START: 833_000,
@@ -209,7 +223,7 @@ describe('stamps mapping contracts', () => {
 
   it('STAMP-03: test networks are not modelled, heights are mainnet heights', () => {
     expect(StampParserService.parse(atHeight(readTransaction(SRC20_OLGA), 865_000))?.type).toBe('Src20');
-    expect(Object.values(STAMP_HEIGHTS)).not.toContain(2_979_826);
+    expect(Object.values(HEIGHTS)).not.toContain(2_979_826);
   });
 
   it('STAMP-04: a Counterparty stamp issuance reads every P2WSH output, an SRC transaction only those after the first', () => {
@@ -248,14 +262,15 @@ describe('stamps mapping contracts', () => {
   });
 
   it('STAMP-09: the five burnkeys of config.py:603-609', () => {
-    expect(STAMP_BURNKEYS).toEqual([
+    const burnkeys = [
       '022222222222222222222222222222222222222222222222222222222222222222',
       '033333333333333333333333333333333333333333333333333333333333333333',
       '020202020202020202020202020202020202020202020202020202020202020202',
       '030303030303030303030303030303030303030303030303030303030303030302',
       '030303030303030303030303030303030303030303030303030303030303030303',
-    ]);
-    expect(knownKeyBurnAddresses).toBe(STAMP_BURNKEYS);
+    ];
+    expect([...BURN_KEYS].sort()).toEqual([...burnkeys].sort());
+    expect([...knownKeyBurnAddresses].sort()).toEqual([...burnkeys].sort());
   });
 
   it('STAMP-10: the ARC4 key is the first input\'s txid in display order', () => {
@@ -312,8 +327,8 @@ describe('stamps mapping contracts', () => {
     expect(bmn.classification).toBe('stamp');
     // The OLGA path starts at 833,000, so the gate itself is shown on the payload
     const payload = bmn.getDataRaw();
-    expect(detectStampFileType(payload, 815_131).fileSuffix).toBe('bmn');
-    expect(detectStampFileType(payload, 815_130).fileSuffix).toBe('octet-stream');
+    expect(stampFileType(payload, 815_131).suffix).toBe('bmn');
+    expect(stampFileType(payload, 815_130).suffix).toBe('octet-stream');
   });
 
   it('STAMP-16: stamp, cursed or POSH by ident, asset and suffix, as stampchain numbers them', () => {
@@ -336,7 +351,7 @@ describe('stamps mapping contracts', () => {
       ['7307e015', 'cursed'],
       ['c4781364', 'cursed'],
     ]);
-    expect(INVALID_BTC_STAMP_SUFFIX).toEqual(['plain', 'octet-stream', 'js', 'css', 'x-empty', 'json']);
+    expect([...POOR_SUFFIXES].sort()).toEqual(['css', 'js', 'json', 'octet-stream', 'plain', 'x-empty']);
   });
 
   it('STAMP-17: the cpid is the issuance\'s asset name, read as CBOR from block 902,000 and as `>Q` before', () => {
@@ -389,7 +404,7 @@ describe('stamps mapping contracts', () => {
   });
 
   it('STAMP-20: zlib payloads are not classified, and detection stays below ENHANCED_MIME_DETECTION for unconfirmed transactions', () => {
-    expect(classifyStamp('A110011001100110011', true, 'zlib', false)).toBeNull();
+    expect(stampClass('A110011001100110011', true, 'zlib', false)).toBeNull();
     // From 999,999 stampchain would inflate a gzipped SVG; an unconfirmed
     // transaction keeps the classifier's answer
     const gzip = StampParserService.parse(unconfirmed(readTransaction(CP_OLGA_GZIP))) as ParsedStamp;
@@ -412,7 +427,8 @@ describe('stamps mapping contracts', () => {
       ['image/gif', 'gif', 'LORDFUN', 'posh', 2808, '563fd828d40ac3576332eaeddac048f4'],
       ['image/webp', 'webp', 'STAMPEPETUBE', 'posh', 174, '8267d1691f3f9c84a56c91db9760bdb4'],
     ]);
-    expect(STAMP_BASE64_HEIGHTS).toEqual({ STOP_BASE64_REPAIR: 784_550, CP_P2WSH_FEAT_BLOCK_START: 833_000 });
+    expect(LAST_HEIGHT_WITH_FILLED_PADDING).toBe(784_550);
+    expect(FIRST_STRICT_HEIGHT).toBe(833_000);
 
     // Missing `=` padding is repaired up to block 784,550; above it the
     // base64 does not decode and the stamp has no file (handle_unknown_type)
@@ -427,7 +443,7 @@ describe('stamps mapping contracts', () => {
     const dataUri = readTransaction(CLASSIC_DATA_URI);
     expect(stampSummary(StampParserService.parse(atHeight(dataUri, 832_999)) as ParsedStamp)?.[4]).toBe(576);
     // No file and no ident: cursed on an `A` asset even without an OP_RETURN
-    expect(readCpIssuanceOutputs(dataUri.vout)?.isOpReturn).toBe(false);
+    expect(stampOutputs(dataUri.vout.map(output => output.scriptpubkey))?.hasOpReturn).toBe(false);
     expect(stampSummary(StampParserService.parse(atHeight(dataUri, 833_000)) as ParsedStamp))
       .toEqual(['application/octet-stream', null, 'A300758243251973950', 'cursed', 0, 'd41d8cd98f00b204e9800998ecf8427e']);
     // On a named asset a stamp without a file is POSH: no suffix is a valid suffix
@@ -544,7 +560,7 @@ describe('stamps mapping contracts', () => {
   it('SRC20-06: SRC-20 JSON in an issuance is SRC-20 with a key burn, an `A` asset, quantity 0 and below block 796,000', () => {
     const dyor = readTransaction(CP_DESCRIPTION_STAMP);
     expect(StampParserService.parse(dyor)?.type).toBe('Src20');
-    expect(readCpIssuanceOutputs(dyor.vout)?.keyburn).toBe(true);
+    expect(stampOutputs(dyor.vout.map(output => output.scriptpubkey))?.burned).toBe(true);
     // From 796,000 the same issuance is a cursed JSON stamp with ident SRC-20
     expect(stampSummary(StampParserService.parse(atHeight(dyor, 796_000)) as ParsedStamp))
       .toEqual(['application/json', 'json', 'A5906372801089403525', 'cursed', 56, 'cf60eb2a0d8adc9387fdd07f58163922']);

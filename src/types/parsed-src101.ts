@@ -117,12 +117,12 @@ export const BTC_SRC101_IMG_OPTIONAL_BLOCK = 872_200;
  * SRC101_MINT_KEYS.
  */
 const SRC101_KEYS: Record<Exclude<Src101Operation, 'mint'>, readonly string[]> = {
-  deploy: ['p', 'root', 'op', 'name', 'lim', 'owner', 'rec', 'tick', 'pri', 'desc', 'mintstart', 'mintend', 'wla', 'imglp', 'imgf', 'idua'],
-  transfer: ['p', 'op', 'hash', 'toaddress', 'tokenid'],
-  setrecord: ['p', 'op', 'hash', 'tokenid', 'type', 'data', 'prim'],
-  renew: ['p', 'op', 'hash', 'tokenid', 'dua'],
+  deploy: ['desc', 'idua', 'imgf', 'imglp', 'lim', 'mintend', 'mintstart', 'name', 'op', 'owner', 'p', 'pri', 'rec', 'root', 'tick', 'wla'],
+  transfer: ['hash', 'op', 'p', 'toaddress', 'tokenid'],
+  setrecord: ['data', 'hash', 'op', 'p', 'prim', 'tokenid', 'type'],
+  renew: ['dua', 'hash', 'op', 'p', 'tokenid'],
 };
-const SRC101_MINT_KEYS: readonly string[] = ['p', 'op', 'hash', 'toaddress', 'tokenid', 'dua', 'prim', 'sig', 'coef'];
+const SRC101_MINT_KEYS: readonly string[] = ['coef', 'dua', 'hash', 'op', 'p', 'prim', 'sig', 'toaddress', 'tokenid'];
 
 function sameKeySet(actual: string[], expected: readonly string[]): boolean {
   return actual.length === expected.length && expected.every(key => actual.includes(key));
