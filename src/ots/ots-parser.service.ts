@@ -28,6 +28,15 @@ function readAttestationHeight(r: OtsReader): number {
 }
 
 /**
+ * `MAX_RESULT_LENGTH` and `MAX_MSG_LENGTH` of python-opentimestamps
+ * (core/op.py:41, :60): the longest op argument, message and result.
+ */
+const MAX_OP_LENGTH = 4096;
+
+/** `OpHexlify.MAX_MSG_LENGTH` (core/op.py:267): its result is twice as long. */
+const MAX_HEXLIFY_LENGTH = MAX_OP_LENGTH / 2;
+
+/**
  * Streaming reader for the .ots binary format. Wraps a Uint8Array with a
  * cursor; provides the few primitives the format actually uses.
  *
@@ -157,24 +166,16 @@ export function assembleOtsFile(fileHash: Uint8Array, subtrees: Uint8Array[]): U
  * deviation is a malformed body.
  */
 export function sliceOpsBeforeAttestation(body: Uint8Array): Uint8Array {
-  let p = 0;
-  while (p < body.length) {
-    const tag = body[p];
-    if (tag === 0x00) return body.slice(0, p);
+  const r = new OtsReader(body);
+  while (!r.isAtEnd()) {
+    const opStart = body.length - r.remaining();
+    const tag = r.readByte();
+    if (tag === 0x00) return body.slice(0, opStart);
     if (tag === 0xff) throw new Error('OTS body has unexpected continuation');
-    p++;
     // append (0xf0) and prepend (0xf1) carry varuint-prefixed bytes; every
     // other op tag has zero-byte payload.
     if (tag === 0xf0 || tag === 0xf1) {
-      let len = 0, shift = 0;
-      while (true) {
-        const b = body[p++];
-        len |= (b & 0x7f) << shift;
-        if ((b & 0x80) === 0) break;
-        shift += 7;
-        if (shift > 35) throw new Error('OTS varuint overflow');
-      }
-      p += len;
+      r.readVarbytes(MAX_OP_LENGTH);
     }
   }
   throw new Error('OTS body has no attestation marker');
@@ -229,8 +230,8 @@ function readOp(r: OtsReader, tag: number): OtsOp {
     case OP_TAG.keccak256: return { kind: 'keccak256' };
     case OP_TAG.reverse:   return { kind: 'reverse' };
     case OP_TAG.hexlify:   return { kind: 'hexlify' };
-    case OP_TAG.append:    return { kind: 'append',  arg: new Uint8Array(r.readVarbytes(4096)) };
-    case OP_TAG.prepend:   return { kind: 'prepend', arg: new Uint8Array(r.readVarbytes(4096)) };
+    case OP_TAG.append:    return { kind: 'append',  arg: new Uint8Array(r.readVarbytes(MAX_OP_LENGTH)) };
+    case OP_TAG.prepend:   return { kind: 'prepend', arg: new Uint8Array(r.readVarbytes(MAX_OP_LENGTH)) };
     default: throw new Error(`OTS: unknown op tag 0x${tag.toString(16).padStart(2, '0')}`);
   }
 }
@@ -267,8 +268,24 @@ function readAttestation(r: OtsReader): OtsAttestation {
   }
 }
 
-/** Apply one op to a message. Pure: returns a new Uint8Array. */
+/**
+ * Apply one op to a message, within the length limits of python-opentimestamps
+ * (`Op.__call__`, core/op.py:128-145).
+ */
 async function applyOp(op: OtsOp, msg: Uint8Array): Promise<Uint8Array> {
+  const maxMessage = op.kind === 'hexlify' ? MAX_HEXLIFY_LENGTH : MAX_OP_LENGTH;
+  if (msg.length > maxMessage) {
+    throw new Error(`OTS: message too long for ${op.kind}; ${msg.length} > ${maxMessage}`);
+  }
+  const result = await computeOp(op, msg);
+  if (result.length > MAX_OP_LENGTH) {
+    throw new Error(`OTS: result of ${op.kind} too long; ${result.length} > ${MAX_OP_LENGTH}`);
+  }
+  return result;
+}
+
+/** The op itself. Pure: returns a new Uint8Array. */
+async function computeOp(op: OtsOp, msg: Uint8Array): Promise<Uint8Array> {
   switch (op.kind) {
     case 'sha256': {
       // `as BufferSource` is the TS 5.7+ workaround: `Uint8Array`
