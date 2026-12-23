@@ -65,3 +65,14 @@ export function loadCompressedJsonData(fileName: string): any {
   // Parse the decompressed data as JSON
   return JSON.parse(decompressedData.toString());
 }
+
+/**
+ * CPU time of a call in milliseconds. Unlike the clock it does not count the
+ * time other processes take, so a limit holds on a busy machine too.
+ */
+export function cpuMs(run: () => void): number {
+  const start = process.cpuUsage();
+  run();
+  const { user, system } = process.cpuUsage(start);
+  return (user + system) / 1000;
+}
