@@ -26,6 +26,7 @@ import {
   getTapscriptElement,
   hasInscription,
   knownFields,
+  readContentEncoding,
 } from './inscription-parser.service.helper';
 import { parseProperties } from './inscription-parser.service.properties.helper';
 
@@ -243,14 +244,7 @@ export class InscriptionParserService {
       let contentEncoding: string | undefined = undefined;
 
       if (contentEncodingRaw) {
-        // ord reads the encoding as
-        // `HeaderValue::from_str(str::from_utf8(..).unwrap_or_default()).ok()`
-        // (inscription.rs:263-265): invalid UTF-8 becomes the EMPTY string, and
-        // "" is a valid header value, so ord HAS an encoding, `Some("")`. Its
-        // `/content` then answers 406 for any request that lists encodings
-        // (r.rs:330-351). We return "" for that case so a consumer can do the
-        // same; getDecodedContent treats "" as no compression.
-        contentEncoding = bytesToStrictUnicodeString(contentEncodingRaw) ?? '';
+        contentEncoding = readContentEncoding(contentEncodingRaw);
       }
 
       let cachedProperties: ReturnType<typeof parseProperties> | undefined;

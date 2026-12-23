@@ -1,5 +1,5 @@
 import { INVALID_COMPRESSED_DATA_MESSAGE, MAX_DECOMPRESSED_SIZE, MAX_DECOMPRESSED_SIZE_MESSAGE, brotliDecode } from "../lib/brotli-decode";
-import { hexToBytes, isStringInArrayOfStrings, littleEndianBytesToBigInt, littleEndianBytesToNumber } from "../lib/conversions";
+import { bytesToStrictUnicodeString, hexToBytes, isStringInArrayOfStrings, littleEndianBytesToBigInt, littleEndianBytesToNumber } from "../lib/conversions";
 import { bytesToHex } from "../lib/conversions";
 import { OP_ENDIF, OP_FALSE, OP_IF, OP_PUSHBYTES_3, OP_PUSHDATA1, OP_PUSHDATA2, OP_PUSHDATA4 } from "../lib/op-codes";
 import { readInstruction } from "../lib/reader";
@@ -296,6 +296,26 @@ export function extractPointer(value: Uint8Array | undefined): number | undefine
   // flips sign once bit 31 is set (offset >= ~21.47 BTC of outputs). Real sat
   // offsets stay below 2^53, so Number() is exact here.
   return Number(littleEndianBytesToBigInt(value.subarray(0, 8)));
+}
+
+/**
+ * The content encoding of an inscription as ord reads it:
+ * `HeaderValue::from_str(str::from_utf8(..).unwrap_or_default()).ok()`
+ * (inscription.rs:263-265).
+ *
+ * - Invalid UTF-8 becomes the EMPTY string, and "" is a valid header value, so
+ *   ord HAS an encoding, `Some("")`. Its `/content` then answers 406 for any
+ *   request that lists encodings (r.rs:330-351). We return "" for that case so
+ *   a consumer can do the same; getDecodedContent treats "" as no compression.
+ * - A control character other than the tab (below 0x20, or 0x7f) is not
+ *   allowed in a header value: ord has no encoding and serves the raw body.
+ */
+export function readContentEncoding(raw: Uint8Array): string | undefined {
+  const text = bytesToStrictUnicodeString(raw);
+  if (text === undefined) {
+    return '';
+  }
+  return /[\x00-\x08\x0a-\x1f\x7f]/.test(text) ? undefined : text;
 }
 
 export async function getDecodedContent(contentEncoding: string | undefined, combinedData: Uint8Array): Promise<Uint8Array> {

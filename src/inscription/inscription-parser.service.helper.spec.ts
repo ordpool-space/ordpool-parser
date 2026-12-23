@@ -1,6 +1,6 @@
 import { readTransaction } from '../../testdata/test.helper';
 import { InscriptionParserService } from './inscription-parser.service';
-import { extractInscriptionId, extractPointer, getKnownFieldValue, getKnownFieldValues, isImageContentType, isValidInscriptionId, isValidTxid, measureInscriptionSize } from './inscription-parser.service.helper';
+import { extractInscriptionId, extractPointer, getKnownFieldValue, getKnownFieldValues, isImageContentType, isValidInscriptionId, isValidTxid, measureInscriptionSize, readContentEncoding } from './inscription-parser.service.helper';
 import { hexToBytes } from '../lib/conversions';
 
 describe('getKnownFieldValue', () => {
@@ -354,5 +354,22 @@ describe('isImageContentType', () => {
   it('does not match on substring (image/ must be the prefix, not just present)', () => {
     expect(isImageContentType('text/image')).toBe(false);
     expect(isImageContentType('not-image/png')).toBe(false);
+  });
+});
+
+describe('readContentEncoding', () => {
+  const read = (text: string) => readContentEncoding(new TextEncoder().encode(text));
+
+  it('reads an encoding as it is written', () => {
+    expect(['br', 'gzip', 'zstd', 'br, gzip', 'br\t', ''].map(read)).toEqual(['br', 'gzip', 'zstd', 'br, gzip', 'br\t', '']);
+  });
+
+  it('has no encoding when a control character makes the header value invalid', () => {
+    expect(['br\n', '\r\nbr', 'br\0', 'br\x1f', 'br\x7f'].map(read)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it('is the empty string for invalid UTF-8, with or without a control character', () => {
+    expect(readContentEncoding(new Uint8Array([0xff]))).toBe('');
+    expect(readContentEncoding(new Uint8Array([0x0a, 0xff]))).toBe('');
   });
 });
