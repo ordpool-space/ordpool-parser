@@ -207,6 +207,13 @@ describe('extractPointer', () => {
     // 0x0000_0001_0000_0000 LE = 4_294_967_296 (2^32)
     expect(extractPointer(new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x01, 0x00]))).toEqual(4294967296);
   });
+
+  it('ignores zero bytes after the eighth and rejects any other byte there, as ord does', () => {
+    expect(extractPointer(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe(1);
+    expect(extractPointer(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe(1);
+    expect(extractPointer(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 1]))).toBe(undefined);
+    expect(extractPointer(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 1]))).toBe(undefined);
+  });
 });
 
 

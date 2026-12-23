@@ -279,12 +279,15 @@ export function hasInscription(witness: string[]): boolean {
  * Extracts the pointer value from a given field in an inscription.
  * The pointer value is a little-endian encoded integer specifying the sat position in the outputs.
  *
+ * Bytes after the eighth are allowed as long as they are zero, as in ord's
+ * `pointer()` (inscription.rs:287-306).
+ *
  * @param pointerField - The field containing the pointer data.
  * @returns The pointer value as a number, or undefined if the pointer field is not provided.
  */
 export function extractPointer(value: Uint8Array | undefined): number | undefined {
 
-  if (value === undefined || value.length > 8) {
+  if (value === undefined || value.subarray(8).some(byte => byte !== 0)) {
     return undefined;
   }
 
@@ -292,7 +295,7 @@ export function extractPointer(value: Uint8Array | undefined): number | undefine
   // littleEndianBytesToNumber folds bytes past the 4th onto the low bytes and
   // flips sign once bit 31 is set (offset >= ~21.47 BTC of outputs). Real sat
   // offsets stay below 2^53, so Number() is exact here.
-  return Number(littleEndianBytesToBigInt(value));
+  return Number(littleEndianBytesToBigInt(value.subarray(0, 8)));
 }
 
 export async function getDecodedContent(contentEncoding: string | undefined, combinedData: Uint8Array): Promise<Uint8Array> {
