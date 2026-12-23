@@ -1,7 +1,7 @@
 import { hasAlkanesProtostone, isAlkanesActive } from './alkanes/alkanes-parser.service.helper';
 import { AtomicalParserService } from './atomical/atomical-parser.service';
 import { Cat21ParserService } from './cat21/cat21-parser.service';
-import { convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, constructCat21Mint, parseJsonObject } from './digital-artifact-analyser.service.helper';
+import { convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, constructCat21Mint, oneSpelling, parseJsonObject } from './digital-artifact-analyser.service.helper';
 import { DigitalArtifactsParserService } from './digital-artifacts-parser.service';
 import { InscriptionParserService } from './inscription/inscription-parser.service';
 import { LabitbuParserService } from './labitbu/labitbu-parser.service';
@@ -192,12 +192,14 @@ export class DigitalArtifactAnalyserService {
 
     // BRC-20 mint activity tracking
     const brc20MintActivity = new Map<string, number>();
+    const brc20TickSpellings = new Map<string, string>();
     let totalBrc20MintFees = 0;
     let mostActiveBrc20Mint = null;
     let mostActiveBrc20MintCount = 0;
 
     // SRC-20 mint activity tracking
     const src20MintActivity = new Map<string, number>();
+    const src20TickSpellings = new Map<string, string>();
     let totalSrc20MintFees = 0;
     let mostActiveSrc20Mint = null;
     let mostActiveSrc20MintCount = 0;
@@ -352,7 +354,8 @@ export class DigitalArtifactAnalyserService {
 
         // ** BRC-20 Mints and Fees — uses brc20 from analyse() (no re-parse!)
         if ((flags & OrdpoolTransactionFlags.ordpool_brc20_mint) === OrdpoolTransactionFlags.ordpool_brc20_mint && brc20) {
-          const mintKey = brc20.tick ?? 'unknown';
+          // OPI compares tickers in lowercase: `ordi` and `ORDI` are one token.
+          const mintKey = oneSpelling(brc20TickSpellings, brc20.tick ?? 'unknown');
 
           // Activity counts every mint artifact, so a tx batching mints of
           // different ticks records each one (matches stats.amounts.brc20Mint).
@@ -372,7 +375,8 @@ export class DigitalArtifactAnalyserService {
 
         // ** SRC-20 Mints and Fees — uses src20Content from analyse() (no re-parse!)
         if ((flags & OrdpoolTransactionFlags.ordpool_src20_mint) === OrdpoolTransactionFlags.ordpool_src20_mint && src20Content) {
-          const mintKey = src20Content.tick ?? 'unknown';
+          // stampchain compares tickers in lowercase (src20.py:101).
+          const mintKey = oneSpelling(src20TickSpellings, src20Content.tick ?? 'unknown');
 
           // Activity counts every mint artifact, so a tx batching mints of
           // different ticks records each one (matches stats.amounts.src20Mint).
@@ -413,14 +417,15 @@ export class DigitalArtifactAnalyserService {
           }
 
           // Record one row per atomical artifact for the satellite table.
-          // Ticker comes from CBOR `args.request_ticker` (FT-family ops);
-          // null for ops that don't carry one. getArgs() may return null
-          // if CBOR decoding fails — defensive read.
+          // `ft` and `dft` name the ticker they request in `args.request_ticker`,
+          // `dmt` names the token it mints in `args.mint_ticker`; null for ops
+          // that carry neither. getArgs() may return null if CBOR decoding
+          // fails, so this is a defensive read.
           const atomical = artifact as ParsedAtomical;
           let ticker: string | null = null;
           try {
             const args = atomical.getArgs();
-            const rawTicker = args?.['request_ticker'];
+            const rawTicker = args?.[atomical.operation === 'dmt' ? 'mint_ticker' : 'request_ticker'];
             if (typeof rawTicker === 'string' && rawTicker.length > 0) {
               ticker = rawTicker;
             }
@@ -517,7 +522,8 @@ export class DigitalArtifactAnalyserService {
               ticker: brc20.tick ?? 'ERROR',
               maxSupply: brc20.max ?? 'ERROR',
               mintLimit: brc20.lim,
-              decimals: brc20.dec,
+              // OPI ignores a `dec` that is not a string, the token then has 18
+              decimals: typeof brc20.dec === 'string' ? brc20.dec : undefined,
             });
           }
         }

@@ -41,7 +41,8 @@ export interface Src20DeployAttempt {
 
 /** One Atomicals operation observed in this block. Mirror of the runeEtch /
  *  brc20Deploy / src20Deploy satellite shape. `ticker` is the ticker symbol
- *  for FT-family ops (ft / dft / dmt) read from `args.request_ticker`; null
+ *  for FT-family ops, read from `args.request_ticker` (ft, dft) or
+ *  `args.mint_ticker` (dmt); null
  *  for ops that don't carry one (nft, mod, evt, sl, …). */
 export interface AtomicalOp {
   txId: string;

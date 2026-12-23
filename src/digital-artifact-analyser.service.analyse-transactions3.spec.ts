@@ -306,6 +306,55 @@ describe('DigitalArtifactAnalyserService.analyseTransactions - Advanced Test Cas
     expect(result.fees.brc20Mints).toBe(1000);                         // fee counted once per tx
   });
 
+  it('counts tickers that differ only in case as one token, shown in the first spelling', async () => {
+    const brc20 = (tick: string): ParsedInscription => ({
+      type: DigitalArtifactType.Inscription,
+      inscriptionId: `mint-${tick}`,
+      contentType: 'application/json',
+      contentSize: 100,
+      envelopeSize: 150,
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'mint', tick, amt: '100' })),
+    } as ParsedInscription);
+    const src20 = (tick: string) => ({
+      type: DigitalArtifactType.Src20,
+      getContent: () => JSON.stringify({ p: 'src-20', op: 'mint', tick, amt: '100' }),
+    } as ParsedSrc20);
+
+    (DigitalArtifactsParserService.parse as jest.Mock)
+      .mockReturnValueOnce([brc20('sats'), brc20('sats'), brc20('Ordi'), brc20('ORDI'), brc20('ordi')])
+      .mockReturnValueOnce([src20('kevin'), src20('kevin'), src20('Stamp'), src20('STAMP'), src20('stamp')]);
+
+    const result = await DigitalArtifactAnalyserService.analyseTransactions([
+      { txid: 'tx1', fee: 1000 } as TransactionSimplePlus,
+      { txid: 'tx2', fee: 1000 } as TransactionSimplePlus,
+    ]);
+    expect(result.brc20.mostActiveMint).toBe('Ordi');
+    expect(result.brc20.brc20MintActivity).toEqual([['Ordi', 3], ['sats', 2]]);
+    expect(result.src20.mostActiveMint).toBe('Stamp');
+    expect(result.src20.src20MintActivity).toEqual([['Stamp', 3], ['kevin', 2]]);
+  });
+
+  it('records the decimals of a BRC-20 deploy only when they are a string, as OPI reads them', async () => {
+    const deploy = (tick: string, dec: unknown): ParsedInscription => ({
+      type: DigitalArtifactType.Inscription,
+      inscriptionId: `deploy-${tick}`,
+      contentType: 'application/json',
+      contentSize: 100,
+      envelopeSize: 150,
+      ...bodyOf(JSON.stringify({ p: 'brc-20', op: 'deploy', tick, max: '1000', lim: '10', dec })),
+    } as ParsedInscription);
+
+    (DigitalArtifactsParserService.parse as jest.Mock)
+      .mockReturnValueOnce([deploy('aaaa', '8'), deploy('bbbb', 8), deploy('cccc', undefined)]);
+
+    const result = await DigitalArtifactAnalyserService.analyseTransactions([{ txid: 'tx1', fee: 1000 } as TransactionSimplePlus]);
+    expect(result.brc20.brc20DeployAttempts).toEqual([
+      { txId: 'tx1', ticker: 'aaaa', maxSupply: '1000', mintLimit: '10', decimals: '8' },
+      { txId: 'tx1', ticker: 'bbbb', maxSupply: '1000', mintLimit: '10', decimals: undefined },
+      { txId: 'tx1', ticker: 'cccc', maxSupply: '1000', mintLimit: '10', decimals: undefined },
+    ]);
+  });
+
   it('should correctly track most active SRC-20 mint', async () => {
     const src20Mint: ParsedSrc20 = {
       type: DigitalArtifactType.Src20,

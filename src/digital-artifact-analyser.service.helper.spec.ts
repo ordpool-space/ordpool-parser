@@ -1,4 +1,4 @@
-import { brc20DeployAttemptsToCompact, compactColorsToTraits, compactToBrc20DeployAttempts, compactToMintActivity, compactToRuneEtchAttempts, compactToSrc20DeployAttempts, convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, mintActivityToCompact, parseJsonObject, runeEtchAttemptsToCompact, src20DeployAttemptsToCompact, traitsToCompactColors, constructCat21Mint, compactToMinimalCat21Mints, minimalCat21MintsToCompact } from "./digital-artifact-analyser.service.helper";
+import { brc20DeployAttemptsToCompact, compactColorsToTraits, compactToBrc20DeployAttempts, compactToMintActivity, compactToRuneEtchAttempts, compactToSrc20DeployAttempts, convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, mintActivityToCompact, parseJsonObject, runeEtchAttemptsToCompact, src20DeployAttemptsToCompact, traitsToCompactColors, constructCat21Mint, compactToMinimalCat21Mints, minimalCat21MintsToCompact, oneSpelling } from "./digital-artifact-analyser.service.helper";
 import { RuneEtchingSpec } from "./rune/src/etching";
 import { OrdpoolTransactionFlags } from "./types/ordpool-transaction-flags";
 import { CatTraits } from "./types/parsed-cat21";
@@ -636,5 +636,12 @@ describe('Separators inside a text field of the compact formats', () => {
     expect(compactToBrc20DeployAttempts(compact)).toEqual(attempts);
     expect(src20DeployAttemptsToCompact(attempts)).toBe(compact);
     expect(compactToSrc20DeployAttempts(compact)).toEqual(attempts);
+  });
+});
+
+describe('oneSpelling', () => {
+  it('returns the first spelling for every spelling that differs only in case', () => {
+    const spellings = new Map<string, string>();
+    expect(['Ordi', 'ORDI', 'sats', 'ordi', 'SATS'].map(ticker => oneSpelling(spellings, ticker))).toEqual(['Ordi', 'Ordi', 'sats', 'Ordi', 'sats']);
   });
 });

@@ -71,6 +71,23 @@ export function parseJsonObject(content: string): Record<string, unknown> | null
 }
 
 /**
+ * Returns one spelling for all spellings of a ticker that differ only in case:
+ * the first one that was asked for. BRC-20 and SRC-20 compare tickers in
+ * lowercase, so `ordi` and `ORDI` are the same token.
+ *
+ * @param spellings - Lowercase ticker to the spelling that stands for it, filled by this function.
+ */
+export function oneSpelling(spellings: Map<string, string>, ticker: string): string {
+  const key = ticker.toLowerCase();
+  const known = spellings.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  spellings.set(key, ticker);
+  return ticker;
+}
+
+/**
  * Converts a Map of identifier to count into Activities format.
  *
  * @param data - A Map whose keys are identifiers and whose values are counts.
