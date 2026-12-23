@@ -1,3 +1,4 @@
+import { cpuMs } from '../../testdata/test.helper';
 import { hexToBytes } from '../lib/conversions';
 import { readInstruction } from '../lib/reader';
 import { InscriptionParserService } from './inscription-parser.service';
@@ -52,13 +53,14 @@ describe('Inscription parser: oversized data push (SYNTHETIC INPUT)', () => {
       vin: [{ witness: ['6f7264' + oversizedPush, 'c0' + '11'.repeat(32)] }],
     };
 
-    const startedAt = Date.now();
-    expect(InscriptionParserService.parse(transaction)).toEqual([]);
+    let inscriptions: unknown[] | undefined;
+    const elapsed = cpuMs(() => { inscriptions = InscriptionParserService.parse(transaction); });
+    expect(inscriptions).toEqual([]);
 
     // A negative pointer makes the scan step through about two billion
     // positions, which takes tens of seconds instead of no measurable time.
     // The assertion is generous on purpose; the two cases are orders of
     // magnitude apart.
-    expect(Date.now() - startedAt).toBeLessThan(1000);
+    expect(elapsed).toBeLessThan(1000);
   });
 });

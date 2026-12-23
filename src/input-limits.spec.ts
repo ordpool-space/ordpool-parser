@@ -1,4 +1,4 @@
-import { readTransaction } from '../testdata/test.helper';
+import { cpuMs, readTransaction } from '../testdata/test.helper';
 import { DigitalArtifactAnalyserService } from './digital-artifact-analyser.service';
 import { DigitalArtifactsParserService } from './digital-artifacts-parser.service';
 import { brotliDecode } from './lib/brotli-decode';
@@ -27,14 +27,6 @@ function txWithLeafScript(leafHex: string): TransactionSimplePlus {
     size: leafHex.length / 2,
     status: { block_height: 920_000 },
   } as unknown as TransactionSimplePlus;
-}
-
-/** CPU time of a call in milliseconds. Unlike the clock it does not count the time other processes take. */
-function cpuMs(run: () => void): number {
-  const start = process.cpuUsage();
-  run();
-  const { user, system } = process.cpuUsage(start);
-  return (user + system) / 1000;
 }
 
 const PUBKEY_CHECKSIG = '20' + '07'.repeat(32) + 'ac';
