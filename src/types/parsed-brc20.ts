@@ -96,7 +96,7 @@ export function isBrc20ContentType(contentType: string | undefined): boolean {
  * - Body: the RAW body, never decompressed (OPI stores
  *   `payload.body.unwrap_or_default()`, finalize.rs:740-748). A brotli or gzip
  *   body is not JSON to OPI, so it is not BRC-20. It must be valid UTF-8
- *   (`serde_json::from_slice`) and must not contain the text `\u0000`.
+ *   (`serde_json::from_slice`, which rejects a leading byte order mark) and must not contain the text `\u0000`.
  *
  * Not decided here: `cursed_for_brc20` (depends on the inscription's position
  * among the index's inscriptions) and OPI's finite-number `is_json` rule.
@@ -114,7 +114,7 @@ export function parseBrc20Inscription(
   }
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(rawBody);
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(rawBody);
   } catch {
     return null;
   }

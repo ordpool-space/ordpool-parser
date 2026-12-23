@@ -1,3 +1,4 @@
+import { jsonTokens } from "../lib/json-tokens";
 import { DigitalArtifact } from "./digital-artifact";
 import { parseProtocolJson } from "./parsed-protocol";
 import { SRC20_TICK_CHARSET } from "./src20-tick-charset";
@@ -70,9 +71,60 @@ const SRC20_OPS = ['deploy', 'mint', 'transfer'] as const;
  * reference does (`p` lowercased, src20.py:660; `op` uppercased, :105-106,
  * :458-479); `op` comes back lowercased. Let getSrc20Flaws() decide whether
  * the content is actually usable.
+ *
+ * An amount written as a JSON number that a JavaScript number cannot hold
+ * exactly comes back as the string it is written as: Python, which the
+ * reference runs on, reads integers of any size.
  */
 export function parseSrc20Content(content: string): Src20Parsed | null {
-  return parseProtocolJson<Src20Parsed>(content, 'src-20', SRC20_OPS, true);
+  const parsed = parseProtocolJson<Src20Parsed>(content, 'src-20', SRC20_OPS, true);
+  if (!parsed) {
+    return null;
+  }
+  const fields = parsed as unknown as Record<string, unknown>;
+  for (const field of ['max', 'lim', 'amt']) {
+    if (typeof fields[field] === 'number' && !Number.isSafeInteger(fields[field])) {
+      const written = topLevelValueToken(content, field);
+      if (written !== undefined && PLAIN_NUMBER_REGEX.test(written) && written.length > MAX_EXACT_DIGITS) {
+        fields[field] = written;
+      }
+    }
+  }
+  return parsed;
+}
+
+/** A JavaScript number holds every decimal number of up to 15 digits. */
+const MAX_EXACT_DIGITS = 15;
+
+/** A JSON number without sign and exponent. */
+const PLAIN_NUMBER_REGEX = /^[0-9]+(\.[0-9]+)?$/;
+
+/**
+ * The first token of a top-level value, as written. Keys are compared in
+ * lowercase and the last one wins, as in parseProtocolJson.
+ *
+ * @param json - A valid JSON object.
+ */
+function topLevelValueToken(json: string, key: string): string | undefined {
+  let depth = 0;
+  let previous = '';
+  let matches = false; // the value of `key` comes next
+  let value: string | undefined;
+  for (const token of jsonTokens(json)) {
+    if (matches) {
+      value = token;
+      matches = false;
+    }
+    if (token === ':' && depth === 1) {
+      matches = (JSON.parse(previous) as string).toLowerCase() === key;
+    } else if (token === '{' || token === '[') {
+      depth++;
+    } else if (token === '}' || token === ']') {
+      depth--;
+    }
+    previous = token;
+  }
+  return value;
 }
 
 // Numeric regex for `amt`, `max`, `lim`. stampchain's NUMERIC_REGEX is

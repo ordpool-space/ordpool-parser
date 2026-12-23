@@ -517,6 +517,10 @@ describe('stamps mapping contracts', () => {
   it('SRC20-03: `p` and `op` are compared ignoring case', () => {
     expect(parseSrc20Content('{"p":"SRC-20","op":"TRANSFER","tick":"STEVE","amt":"1"}'))
       .toEqual({ p: 'SRC-20', op: 'transfer', tick: 'STEVE', amt: '1' });
+    // The keys are lowercased as well (models.py:338)
+    expect(parseSrc20Content('{"P":"src-20","OP":"mint","Tick":"STEVE","AMT":"1"}')).toEqual({ p: 'src-20', op: 'mint', tick: 'STEVE', amt: '1' });
+    expect(parseSrc721Content('{"P":"src-721","OP":"MINT","C":"A1"}')).toEqual({ p: 'src-721', op: 'mint', c: 'A1' });
+    expect(parseSrc101Content('{"P":"src-101","OP":"RENEW","Hash":"h"}')).toEqual({ p: 'src-101', op: 'renew', hash: 'h' });
     expect(parseSrc20Content(contentOf(SRC20_ARC4) ?? '')?.op).toBe('transfer');
   });
 

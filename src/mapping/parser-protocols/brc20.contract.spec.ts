@@ -90,6 +90,14 @@ describe('parser-protocols mapping contracts: BRC-20', () => {
     expect(flags & (OrdpoolTransactionFlags.ordpool_brc20 | BRC20_OPS)).toBe(0n);
     expect(flags & OrdpoolTransactionFlags.ordpool_inscription_json).toBe(OrdpoolTransactionFlags.ordpool_inscription_json);
 
+    // serde_json allows the four white space characters of JSON around the
+    // object, and neither a byte order mark nor a no-break space.
+    expect(parseBrc20Inscription(meme.contentType, encode(` \t\r\n${decode(body)}\n `), 783274)).toEqual({ p: 'brc-20', op: 'mint', tick: 'meme', amt: '1' });
+    for (const invalid of ['\ufeff', '\u00a0', '\u2028', '\v']) {
+      expect(parseBrc20Inscription(meme.contentType, encode(invalid + decode(body)), 783274)).toBeNull();
+      expect(parseBrc20Inscription(meme.contentType, encode(decode(body) + invalid), 783274)).toBeNull();
+    }
+
     // The real body with a `\u0000` escape added in a string value.
     const withNul = decode(body).replace('"amt"', '"x":"\\u0000","amt"');
     expect(withNul).toContain('\\u0000');

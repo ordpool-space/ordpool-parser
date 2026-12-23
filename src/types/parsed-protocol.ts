@@ -1,3 +1,5 @@
+import { isJsonWhitespace } from '../lib/json-tokens';
+
 /**
  * Parses raw JSON content for any stamps-family / inscription-family protocol
  * with a `p` discriminator field and an `op` operation field. Returns the
@@ -11,9 +13,13 @@
  * Liberal parsing: callers run their own getXxxFlaws() afterwards to enforce
  * per-protocol field rules.
  *
- * `caseInsensitive`: compare `p` and `op` ignoring case and return the object
- * with `op` lowercased, for protocols whose reference indexer upper- or
- * lowercases both before comparing (the Stamps family). BRC-20 stays exact.
+ * `caseInsensitive`: read the top-level keys in lowercase (a later key wins),
+ * compare `p` and `op` ignoring case and return the object with lowercase keys
+ * and `op` lowercased, for protocols whose reference indexer does the same (the
+ * Stamps family, models.py:338). BRC-20 stays exact.
+ *
+ * Only the white space JSON allows may surround the object. A byte order mark
+ * or a no-break space makes it invalid JSON, for the references as well.
  */
 export function parseProtocolJson<T>(
   content: string,
@@ -26,13 +32,13 @@ export function parseProtocolJson<T>(
   }
 
   try {
-    const trimmed = content.trim();
-    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
+    if (!isWrappedInBraces(content)) {
       return null;
     }
 
-    const parsed = JSON.parse(trimmed);
+    let parsed = JSON.parse(content);
     if (caseInsensitive) {
+      parsed = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key.toLowerCase(), value]));
       if (typeof parsed?.p !== 'string' || parsed.p.toLowerCase() !== protocolId) {
         return null;
       }
@@ -52,4 +58,17 @@ export function parseProtocolJson<T>(
   } catch {
     return null;
   }
+}
+
+/** Cheap check before JSON.parse, which is slow on text that is no JSON. */
+function isWrappedInBraces(content: string): boolean {
+  let start = 0;
+  let end = content.length - 1;
+  while (start < end && isJsonWhitespace(content[start])) {
+    start++;
+  }
+  while (end > start && isJsonWhitespace(content[end])) {
+    end--;
+  }
+  return content[start] === '{' && content[end] === '}';
 }

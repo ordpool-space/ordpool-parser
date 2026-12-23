@@ -404,3 +404,35 @@ describe('getSrc20Flaws', () => {
     expect(flaws.length).toBe(2);
   });
 });
+
+describe('parseSrc20Content with JSON numbers and other key spellings', () => {
+
+  it('keeps an amount above 2^53 as it is written', () => {
+    const deploy = parseSrc20Content('{"p":"src-20","op":"deploy","tick":"STAMP","max":18446744073709551615,"lim":9007199254740993,"dec":18}');
+    expect(deploy).toEqual({ p: 'src-20', op: 'deploy', tick: 'STAMP', max: '18446744073709551615', lim: '9007199254740993', dec: 18 });
+    expect(deploy && getSrc20Flaws(deploy)).toEqual([]);
+    const mint = parseSrc20Content('{"p":"src-20","op":"mint","tick":"STAMP","amt":123456789012345.6789}');
+    expect(mint).toEqual({ p: 'src-20', op: 'mint', tick: 'STAMP', amt: '123456789012345.6789' });
+  });
+
+  it('rejects an amount one above the maximum of 2^64 - 1', () => {
+    const deploy = parseSrc20Content('{"p":"src-20","op":"deploy","tick":"STAMP","max":18446744073709551616,"lim":1}');
+    expect(deploy && getSrc20Flaws(deploy)).toEqual(['missing_max_supply']);
+  });
+
+  it('leaves small numbers and numbers with an exponent to JSON.parse', () => {
+    expect(parseSrc20Content('{"p":"src-20","op":"mint","tick":"STAMP","amt":100.50}')).toEqual({ p: 'src-20', op: 'mint', tick: 'STAMP', amt: 100.5 });
+    expect(parseSrc20Content('{"p":"src-20","op":"mint","tick":"STAMP","amt":1000000000000000000000e0}')).toEqual({ p: 'src-20', op: 'mint', tick: 'STAMP', amt: 1e21 });
+  });
+
+  it('takes the top-level amount written last, not one inside another value', () => {
+    expect(parseSrc20Content('{"p":"src-20","op":"mint","tick":"STAMP","amt":[1],"x":{"amt":18446744073709551611},"AMT":18446744073709551612,"\\u0061mt":18446744073709551613,"y":"\\"amt\\":5"}'))
+      .toEqual({ p: 'src-20', op: 'mint', tick: 'STAMP', amt: '18446744073709551613', x: { amt: 18446744073709551611 }, y: '"amt":5' });
+  });
+
+  it('reads the keys in lowercase', () => {
+    const mint = parseSrc20Content('{"P":"src-20","OP":"MINT","TICK":"kevin","AMT":"1"}');
+    expect(mint).toEqual({ p: 'src-20', op: 'mint', tick: 'kevin', amt: '1' });
+    expect(mint && getSrc20Flaws(mint)).toEqual([]);
+  });
+});
