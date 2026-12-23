@@ -48,7 +48,8 @@ export const OP_RETURN = 0x6a;             // 106 -- a standard way of attaching
  * `script_pubkey` ASM tokens use additional patterns NOT in this table:
  *   - `OP_PUSHBYTES_<N>` for N in 1..75 (the inline data-push opcodes)
  *   - `OP_PUSHNUM_<N>` for N in 1..16 (aliases for OP_1..OP_16)
- * Both are handled separately in `asmToHex` -- their byte values are
+ *   - `OP_RETURN_<N>` for N in 187..254 (the bytes without an opcode)
+ * All three are handled separately in `asmToHex` -- their byte values are
  * derived from the N suffix, no table needed.
  */
 export const OPS_BY_NAME: Readonly<Record<string, number>> = {
@@ -58,6 +59,7 @@ export const OPS_BY_NAME: Readonly<Record<string, number>> = {
   OP_PUSHDATA2: 77,
   OP_PUSHDATA4: 78,
   OP_1NEGATE: 79,
+  OP_PUSHNUM_NEG1: 79, // rust-bitcoin's name for OP_1NEGATE
   OP_RESERVED: 80,
   OP_TRUE: 81,
   OP_1: 81,
@@ -168,9 +170,11 @@ export const OPS_BY_NAME: Readonly<Record<string, number>> = {
 
   OP_NOP2: 177,
   OP_CHECKLOCKTIMEVERIFY: 177,
+  OP_CLTV: 177, // rust-bitcoin's name
 
   OP_NOP3: 178,
   OP_CHECKSEQUENCEVERIFY: 178,
+  OP_CSV: 178, // rust-bitcoin's name
 
   OP_NOP4: 179,
   OP_NOP5: 180,

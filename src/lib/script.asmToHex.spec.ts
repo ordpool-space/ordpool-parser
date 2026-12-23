@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+
 import { asmToHex } from './script';
 
 // Each case is { name, asm-as-ord-renders-it, expected-hex-as-serde-renders-it }.
@@ -53,5 +55,71 @@ describe('asmToHex (script ASM -> hex)', () => {
 
   it('rejects a bare hex literal not preceded by a push opcode', () => {
     expect(() => asmToHex('deadbeef')).toThrow(/unknown ASM token/);
+  });
+});
+
+// testdata/script-asm/rust-bitcoin-0.32.8.tsv: script hex, tab, the text that
+// `ScriptBuf::to_asm_string()` of the bitcoin crate 0.32.8 printed for it on
+// 2026-12-23. That is the crate version in cat21-ord's Cargo.lock and the call
+// in ord's templates/output.html. The scripts are chosen to cover every byte value
+// as an opcode, every push form and every way a push can be cut off.
+describe('asmToHex reads back what rust-bitcoin prints', () => {
+  const rows = readFileSync('testdata/script-asm/rust-bitcoin-0.32.8.tsv', 'utf8')
+    .split('\n')
+    .filter(line => line !== '')
+    .map(line => line.split('\t'));
+  const cutOff = rows.filter(([, asm]) => asm.includes('<'));
+  const complete = rows.filter(([, asm]) => !asm.includes('<'));
+
+  it('returns the script for every text that holds all its bytes', () => {
+    const firstBytes = new Set(complete.map(([hex]) => hex.slice(0, 2)));
+    for (let byte = 0; byte < 256; byte++) {
+      expect(firstBytes).toContain(byte.toString(16).padStart(2, '0'));
+    }
+    for (const [hex, asm] of complete) {
+      expect({ asm, hex: asmToHex(asm) }).toEqual({ asm, hex });
+    }
+  });
+
+  it('throws for every text of a script whose last push is cut off', () => {
+    expect(cutOff.some(([, asm]) => asm.includes('<push past end>'))).toBe(true);
+    expect(cutOff.some(([, asm]) => asm.includes('<unexpected end>'))).toBe(true);
+    for (const [, asm] of cutOff) {
+      expect(() => asmToHex(asm)).toThrow(/^asmToHex: /);
+    }
+  });
+
+  it.each([
+    ['OP_PUSHNUM_NEG1', '4f'],
+    ['OP_PUSHBYTES_4 ffff001d OP_CLTV OP_DROP', '04ffff001db175'],
+    ['OP_PUSHBYTES_2 9000 OP_CSV OP_DROP', '029000b275'],
+    ['OP_RETURN OP_RETURN_187', '6abb'],
+    ['OP_RETURN_201', 'c9'],
+    ['OP_RETURN_254', 'fe'],
+    ['OP_RETURN OP_PUSHDATA1', '6a4c00'],
+    ['OP_RETURN OP_PUSHDATA2 OP_CHECKSIG', '6a4d0000ac'],
+  ])('%s', (asm, hex) => {
+    expect(asmToHex(asm)).toBe(hex);
+  });
+
+  it.each([
+    'OP_SUCCESS80',
+    'OP_RETURN_186',
+    'OP_RETURN_255',
+    'OP_RETURN_1870',
+    'OP_RETURN_187<unexpected end>',
+    'OP_PUSHDATA1 abc',
+  ])('rejects %s', (asm) => {
+    expect(() => asmToHex(asm)).toThrow(/^asmToHex: /);
+  });
+
+  it('reads a single push of four million bytes', () => {
+    const data = 'ab'.repeat(4_000_000);
+    // compared as a boolean: a failing toBe would print megabytes
+    expect(asmToHex('OP_PUSHDATA4 ' + data) === '4e00093d00' + data).toBe(true);
+  });
+
+  it('rejects more data than the length field of the push can hold', () => {
+    expect(() => asmToHex('OP_PUSHDATA1 ' + '00'.repeat(256))).toThrow(/operand too long/);
   });
 });

@@ -111,28 +111,45 @@ export function concatenateMultisigPubkeys(
     .join('');
 }
 
+/** Width in bytes of the little-endian length that follows each OP_PUSHDATA opcode. */
+const PUSHDATA_LENGTH_BYTES: Readonly<Record<string, number>> = {
+  OP_PUSHDATA1: 1,
+  OP_PUSHDATA2: 2,
+  OP_PUSHDATA4: 4,
+};
+
+const byteToHex = (byte: number): string => byte.toString(16).padStart(2, '0');
+
 /**
- * Reverse direction of `parseScript`: takes a Bitcoin Script ASM string
- * (e.g. the form ord renders inside `<dd class=monospace>` on its
- * /output and /tx pages, or `bitcoin-cli decodescript`'s `asm` field)
- * and returns the equivalent script bytes as a hex string.
+ * Reverse direction of `parseScript`: takes a Bitcoin Script ASM string as
+ * rust-bitcoin's `Script::to_asm_string` writes it and returns the script
+ * bytes as a hex string. ord prints it inside `<dd class=monospace>` on its
+ * /output page (`templates/output.html`).
  *
- * Supported token shapes:
+ * Supported token shapes (`bytes_to_asm_fmt` in rust-bitcoin 0.32.8,
+ * `src/blockdata/script/mod.rs`; names from `src/blockdata/opcodes.rs`):
  *   - `OP_PUSHBYTES_<N>` where N is 1..75 -- emit byte N (the inline
  *     data-push opcode) followed by the next token's raw hex bytes
  *     (which MUST be 2*N hex chars).
  *   - `OP_PUSHDATA1` / `OP_PUSHDATA2` / `OP_PUSHDATA4` -- emit the
  *     opcode byte plus the appropriate little-endian length prefix
- *     plus the next token's raw hex.
+ *     plus the next token's raw hex. A push of zero bytes has no operand:
+ *     the next opcode follows directly, or the script ends.
  *   - `OP_PUSHNUM_<N>` for N in 1..16 -- aliases for OP_1..OP_16,
  *     bytes 0x51..0x60.
+ *   - `OP_RETURN_<N>` for N in 187..254 -- the bytes without an opcode,
+ *     N is the byte itself.
  *   - Any other named opcode -- looked up in `OPS_BY_NAME`.
+ *
+ * A script whose last push is cut off is written with `<push past end>` or
+ * `<unexpected end>` in place of the remaining bytes. Those bytes are not in
+ * the text, so the script cannot be recovered and this function throws.
  *
  * Hex data only ever appears as a push operand and is consumed inside the
  * push branch that precedes it, so there is no standalone-hex token shape.
  * Any token that isn't a recognized opcode or push throws `unknown ASM
  * token` -- including a bare decimal ("2024") or bare hex ("deadbeef"),
- * which ord's ASM render never emits. Fail loud rather than emit bytes we
+ * which `bytes_to_asm_fmt` never writes. Fail loud rather than emit bytes we
  * can't attribute to a real opcode.
  *
  * Use case: HTML-scraped `script_pubkey` ASM tokens must be re-encoded
@@ -152,7 +169,7 @@ export function asmToHex(asm: string): string {
       if (!Number.isInteger(n) || n < 1 || n > 75) {
         throw new Error(`asmToHex: bad OP_PUSHBYTES suffix in "${t}"`);
       }
-      out += n.toString(16).padStart(2, '0');
+      out += byteToHex(n);
       const operand = tokens[++i];
       if (operand === undefined || !/^[0-9a-fA-F]*$/.test(operand)) {
         throw new Error(`asmToHex: ${t} not followed by hex operand`);
@@ -164,40 +181,32 @@ export function asmToHex(asm: string): string {
       continue;
     }
 
-    if (t === 'OP_PUSHDATA1') {
-      const operand = tokens[++i];
-      if (operand === undefined || !/^[0-9a-fA-F]*$/.test(operand)) {
-        throw new Error(`asmToHex: OP_PUSHDATA1 not followed by hex operand`);
+    if (Object.prototype.hasOwnProperty.call(PUSHDATA_LENGTH_BYTES, t)) {
+      const next = tokens[i + 1];
+      let operand = '';
+      if (next !== undefined && !next.startsWith('OP_')) {
+        if (!/^[0-9a-fA-F]+$/.test(next) || next.length % 2 !== 0) {
+          throw new Error(`asmToHex: ${t} not followed by hex operand`);
+        }
+        operand = next.toLowerCase();
+        i++;
       }
+      const lengthBytes = PUSHDATA_LENGTH_BYTES[t];
       const len = operand.length / 2;
-      if (len > 0xff) throw new Error(`asmToHex: OP_PUSHDATA1 operand too long (${len} bytes)`);
-      out += '4c' + len.toString(16).padStart(2, '0') + operand.toLowerCase();
+      if (len >= 256 ** lengthBytes) {
+        throw new Error(`asmToHex: ${t} operand too long (${len} bytes)`);
+      }
+      out += byteToHex(OPS_BY_NAME[t]);
+      for (let k = 0; k < lengthBytes; k++) {
+        out += byteToHex(Math.floor(len / 256 ** k) % 256);
+      }
+      out += operand;
       continue;
     }
-    if (t === 'OP_PUSHDATA2') {
-      const operand = tokens[++i];
-      if (operand === undefined || !/^[0-9a-fA-F]*$/.test(operand)) {
-        throw new Error(`asmToHex: OP_PUSHDATA2 not followed by hex operand`);
-      }
-      const len = operand.length / 2;
-      if (len > 0xffff) throw new Error(`asmToHex: OP_PUSHDATA2 operand too long (${len} bytes)`);
-      const lo = (len & 0xff).toString(16).padStart(2, '0');
-      const hi = ((len >> 8) & 0xff).toString(16).padStart(2, '0');
-      out += '4d' + lo + hi + operand.toLowerCase();
-      continue;
-    }
-    if (t === 'OP_PUSHDATA4') {
-      const operand = tokens[++i];
-      if (operand === undefined || !/^[0-9a-fA-F]*$/.test(operand)) {
-        throw new Error(`asmToHex: OP_PUSHDATA4 not followed by hex operand`);
-      }
-      const len = operand.length / 2;
-      if (len > 0xffffffff) throw new Error(`asmToHex: OP_PUSHDATA4 operand too long (${len} bytes)`);
-      const b0 = (len & 0xff).toString(16).padStart(2, '0');
-      const b1 = ((len >>> 8) & 0xff).toString(16).padStart(2, '0');
-      const b2 = ((len >>> 16) & 0xff).toString(16).padStart(2, '0');
-      const b3 = ((len >>> 24) & 0xff).toString(16).padStart(2, '0');
-      out += '4e' + b0 + b1 + b2 + b3 + operand.toLowerCase();
+
+    // Named opcode in the full table.
+    if (Object.prototype.hasOwnProperty.call(OPS_BY_NAME, t)) {
+      out += byteToHex(OPS_BY_NAME[t]);
       continue;
     }
 
@@ -207,13 +216,14 @@ export function asmToHex(asm: string): string {
       if (!Number.isInteger(n) || n < 1 || n > 16) {
         throw new Error(`asmToHex: bad OP_PUSHNUM suffix in "${t}"`);
       }
-      out += (0x50 + n).toString(16).padStart(2, '0');
+      out += byteToHex(0x50 + n);
       continue;
     }
 
-    // Named opcode in the full table.
-    if (Object.prototype.hasOwnProperty.call(OPS_BY_NAME, t)) {
-      out += OPS_BY_NAME[t].toString(16).padStart(2, '0');
+    // OP_RETURN_<N>: the byte N itself, for the bytes without an opcode.
+    const unassigned = /^OP_RETURN_(\d{3})$/.exec(t);
+    if (unassigned && Number(unassigned[1]) >= 187 && Number(unassigned[1]) <= 254) {
+      out += byteToHex(Number(unassigned[1]));
       continue;
     }
 
