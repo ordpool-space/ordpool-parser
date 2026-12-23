@@ -1510,7 +1510,7 @@ function copyRawBytes(s: State, data: Int8Array, offset: number, length: number)
   }
   while (length > 0) {
     const len: number = readInput(s, data, offset, length);
-    if (len === -1) {
+    if (len <= 0) {
       throw new Error("Unexpected end of input");
     }
     offset += len;
