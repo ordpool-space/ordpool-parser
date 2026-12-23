@@ -607,3 +607,34 @@ describe('MinimalCat21Mints Conversion', () => {
     });
   });
 });
+
+describe('Separators inside a text field of the compact formats', () => {
+
+  it('keeps tickers with a comma, a pipe or a percent sign', () => {
+    const activities: [string, number][] = [['a,bc', 2], ['a|bc', 3], ['100%', 4], ['%2C1', 5], ['ordi', 1]];
+    expect(mintActivityToCompact(activities)).toBe('a%2Cbc,2,a%7Cbc,3,100%25,4,%252C1,5,ordi,1');
+    expect(compactToMintActivity(mintActivityToCompact(activities))).toEqual(activities);
+  });
+
+  it('reads a percent sign that starts no escape as it is', () => {
+    expect(compactToMintActivity('50%,7,%zz1,2')).toEqual([['50%', 7], ['%zz1', 2]]);
+  });
+
+  it('keeps a rune symbol that is a separator', () => {
+    const attempts = [',', '|', '%'].map((symbol, index) => ({ txId: `tx${index}`, runeId: `100:${index}`, symbol, turbo: false }));
+    expect(runeEtchAttemptsToCompact(attempts)).toBe('tx0|100:0||||%2C|||||||,tx1|100:1||||%7C|||||||,tx2|100:2||||%25|||||||');
+    expect(compactToRuneEtchAttempts(runeEtchAttemptsToCompact(attempts))).toEqual(attempts);
+  });
+
+  it('keeps deploy tickers with separators', () => {
+    const attempts = [
+      { txId: 'tx1', ticker: 'a|,b', maxSupply: '21000000', mintLimit: '1000', decimals: '8' },
+      { txId: 'tx2', ticker: '%7C1', maxSupply: '5', mintLimit: '1' },
+    ];
+    const compact = 'tx1|a%7C%2Cb|21000000|1000|8,tx2|%257C1|5|1|';
+    expect(brc20DeployAttemptsToCompact(attempts)).toBe(compact);
+    expect(compactToBrc20DeployAttempts(compact)).toEqual(attempts);
+    expect(src20DeployAttemptsToCompact(attempts)).toBe(compact);
+    expect(compactToSrc20DeployAttempts(compact)).toEqual(attempts);
+  });
+});
