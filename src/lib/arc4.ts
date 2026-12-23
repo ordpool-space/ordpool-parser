@@ -1,127 +1,106 @@
+import { bytesToHex, bytesToUnicodeString, hexToBytes, unicodeStringToBytes } from './conversions';
+
+const STATE_SIZE = 256;
+
+/** Exchanges the entries at positions `a` and `b`. */
+function swap(state: Uint8Array, a: number, b: number): void {
+  const held = state[a];
+  state[a] = state[b];
+  state[b] = held;
+}
+
 /**
- * @file arc4 normal
- * @module arc4
- * @subpackage normal
- * @version 3.0.0
- * @author hex7c0 <hex7c0@gmail.com>
- * @copyright hex7c0 2014
- * @license GPLv3
- *
- * Original: https://github.com/hex7c0/arc4
- * --> core functionality extracted and modified to TypeScript by Johannes
- * --> Buffer replaced with Uint8Array for Browser compatibility
+ * Key scheduling: starts with the identity permutation of the 256 byte values
+ * and shuffles it with the key, which repeats as often as needed. Key bytes
+ * from position 256 on have no effect. An empty key counts as a zero byte.
  */
-
-import { bytesToHex, bytesToUnicodeString, hexToBytes, unicodeStringToBytes } from "./conversions";
-
-
-// creates an array from 0 to 255
-const box = [...Array(256).keys()];
-
+function scheduleKey(key: Uint8Array): Uint8Array {
+  const state = Uint8Array.from({ length: STATE_SIZE }, (_, value) => value);
+  let j = 0;
+  for (let i = 0; i < STATE_SIZE; i++) {
+    const keyByte = key.length > 0 ? key[i % key.length] : 0;
+    j = (j + state[i] + keyByte) % STATE_SIZE;
+    swap(state, i, j);
+  }
+  return state;
+}
 
 /**
- * Arc4 class / Simplified TypeScript version
- * with contains the bare minimum to work with the Src20ParserService
+ * ARC4, the stream cipher that hides Counterparty messages and the multisig
+ * data of Bitcoin Stamps (SRC-20, SRC-101). Written from the public description
+ * of the algorithm and checked against the test vectors of RFC 6229.
+ *
+ * ARC4 is broken as a cipher. The protocols use it with a public key (the first
+ * input's transaction id) to scramble data, never to protect it.
+ *
+ * Every call starts at the beginning of the keystream, so one instance can
+ * process several independent messages. Encryption and decryption are the same
+ * operation.
  */
 export class Arc4 {
 
-  private key: number[] | null;
-  private ksa: number[] | null;
+  private initialState!: Uint8Array;
 
   /**
-   * @param key - user key
+   * @param key - The key as bytes, or as a string that is taken as UTF-8.
    */
   constructor(key: string | Uint8Array) {
-    this.key = null;
-    this.ksa = null;
     this.change(key);
   }
 
   /**
-   * Generate Key-Scheduling Algorithm (KSA)
+   * Replaces the key.
    *
-   * @param key - user key
+   * @param key - The key as bytes, or as a string that is taken as UTF-8.
    */
-  private gKsa(key: number[]): number[] {
-    let j = 0;
-    const s = box.slice();
-    const len = key.length;
-    for (let i = 0; i < 256; ++i) {
-      j = (j + s[i] + key[i % len]) % 256;
-      [s[i], s[j]] = [s[j], s[i]]; // swap elements
-    }
-    return s;
-  }
-
-  /**
-   * Change user key
-   *
-   * @param key - user key
-   */
-  public change(key: Uint8Array |string): void {
-    if (typeof key === 'string') {
-      const encoder = new TextEncoder();
-      this.key = Array.from(encoder.encode(key));
-    } else if (ArrayBuffer.isView(key)) {
-      this.key = Array.from(key);
-    } else {
+  public change(key: string | Uint8Array): void {
+    // ArrayBuffer.isView and not instanceof: a Uint8Array from another realm
+    // (jsdom, an iframe) is not an instance of this realm's Uint8Array.
+    if (typeof key !== 'string' && !ArrayBuffer.isView(key)) {
       throw new Error('Invalid key');
     }
-    this.ksa = this.gKsa(this.key);
+    this.initialState = scheduleKey(typeof key === 'string' ? unicodeStringToBytes(key) : key);
   }
 
   /**
-   * Body cipher
+   * Encrypts or decrypts bytes.
    *
-   * @param inp - input
-   * @param gksa - ksa box
-   * @param container - out container
-   * @param length - limit
+   * @param bytes - The input, which stays unchanged.
+   * @returns A new array of the same length.
    */
-  private body(inp: Uint8Array, gksa: number[], container: Uint8Array, length: number): Uint8Array {
-    let i = 0, j = 0;
-    const out = container;
-    const ksa = gksa.slice();
-    for (let y = 0; y < length; ++y) {
-      i = (i + 1) % 256;
-      j = (j + ksa[i]) % 256;
-      [ksa[i], ksa[j]] = [ksa[j], ksa[i]]; // swap elements
-      out[y] = inp[y] ^ ksa[(ksa[i] + ksa[j]) % 256];
+  public processBytes(bytes: Uint8Array): Uint8Array {
+    const state = this.initialState.slice();
+    const output = new Uint8Array(bytes.length);
+    let i = 0;
+    let j = 0;
+    for (let position = 0; position < bytes.length; position++) {
+      i = (i + 1) % STATE_SIZE;
+      j = (j + state[i]) % STATE_SIZE;
+      swap(state, i, j);
+      const keystreamByte = state[(state[i] + state[j]) % STATE_SIZE];
+      output[position] = bytes[position] ^ keystreamByte;
     }
-    return out;
+    return output;
   }
 
   /**
-   * Applies the core RC4 encryption or decryption logic.
+   * Encrypts a string.
    *
-   * @param bytes - The byte array to be processed.
-   * @return The processed byte array.
+   * @param str - The text, encrypted as UTF-8.
+   * @returns The encrypted bytes as hex.
    */
-  processBytes(bytes: Uint8Array): Uint8Array {
-    return this.body(bytes, this.ksa!, new Uint8Array(bytes.length), bytes.length);
+  public encodeString(str: string): string {
+    return bytesToHex(this.processBytes(unicodeStringToBytes(str)));
   }
 
   /**
-   * Encrypts a UTF-8 string and returns the result as a hex string.
+   * Decrypts hex to a string. For text only: bytes that are not valid UTF-8
+   * turn into replacement characters. Use `processBytes` for binary data.
    *
-   * @param {String} str - UTF-8 string to encrypt.
-   * @return {String} - Encrypted data as a hex string.
+   * @param hexStr - The encrypted bytes as hex.
+   * @returns The decrypted text.
    */
-  encodeString(str: string): string {
-    const encoded = unicodeStringToBytes(str);
-    const encrypted = this.processBytes(encoded);
-    return bytesToHex(encrypted);
-  }
-
-  /**
-   * Decrypts a hex string and returns the result as a UTF-8 string.
-   *
-   * @param hexStr - Hex string to decrypt.
-   * @return Decrypted data as a UTF-8 string.
-   */
-  decodeString(hexStr: string): string {
-    const bytes = hexToBytes(hexStr);
-    const decryptedBytes = this.processBytes(bytes);
-    return bytesToUnicodeString(decryptedBytes);
+  public decodeString(hexStr: string): string {
+    return bytesToUnicodeString(this.processBytes(hexToBytes(hexStr)));
   }
 }
