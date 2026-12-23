@@ -47,8 +47,10 @@ export class DigitalArtifactsParserService {
       artifacts.push(parsedRune);
     }
 
-    if (parsedInscriptions.length) {
-      artifacts.push(...parsedInscriptions);
+    // One push per item: a spread passes every item as a call argument, and the
+    // engine limits how many arguments a call can take.
+    for (const inscription of parsedInscriptions) {
+      artifacts.push(inscription);
     }
 
     if (parsedAtomical) {
