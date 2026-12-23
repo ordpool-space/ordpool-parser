@@ -1,4 +1,5 @@
-import { brc20DeployAttemptsToCompact, compactColorsToTraits, compactToBrc20DeployAttempts, compactToMintActivity, compactToRuneEtchAttempts, compactToSrc20DeployAttempts, convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, mintActivityToCompact, parseJsonObject, runeEtchAttemptsToCompact, src20DeployAttemptsToCompact, traitsToCompactColors, constructCat21Mint, compactToMinimalCat21Mints, minimalCat21MintsToCompact, oneSpelling } from "./digital-artifact-analyser.service.helper";
+import { brc20DeployAttemptsToCompact, compactColorsToTraits, compactToBrc20DeployAttempts, compactToMintActivity, compactToRuneEtchAttempts, compactToSrc20DeployAttempts, convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, mintActivityToCompact, parseJsonObject, runeEtchAttemptsToCompact, src20DeployAttemptsToCompact, traitsToCompactColors, constructCat21Mint, compactToMinimalCat21Mints, minimalCat21MintsToCompact, oneSpelling, tickerKey } from "./digital-artifact-analyser.service.helper";
+import { isSrc20TickerCharacter } from './stamp/src20-ticker-characters';
 import { RuneEtchingSpec } from "./rune/src/etching";
 import { OrdpoolTransactionFlags } from "./types/ordpool-transaction-flags";
 import { CatTraits } from "./types/parsed-cat21";
@@ -636,6 +637,31 @@ describe('Separators inside a text field of the compact formats', () => {
     expect(compactToBrc20DeployAttempts(compact)).toEqual(attempts);
     expect(src20DeployAttemptsToCompact(attempts)).toBe(compact);
     expect(compactToSrc20DeployAttempts(compact)).toEqual(attempts);
+  });
+});
+
+describe('tickerKey', () => {
+  it('has at most 6 characters for every ticker of at most 6 UTF-8 bytes', () => {
+    // Most characters a key can have per byte of the ticker, over all of Unicode
+    let most = 0;
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      if (codePoint >= 0xd800 && codePoint <= 0xdfff) { continue; }
+      const character = String.fromCodePoint(codePoint);
+      most = Math.max(most, [...tickerKey(character)].length / Buffer.byteLength(character));
+    }
+    expect(most).toBe(1);
+    expect(tickerKey('İİİ')).toBe('i\u0307i\u0307i\u0307');
+  });
+
+  it('keeps the length of every character an SRC-20 ticker may have', () => {
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const character = String.fromCodePoint(codePoint);
+      if (isSrc20TickerCharacter(character) && [...tickerKey(character)].length !== 1) {
+        throw new Error(`U+${codePoint.toString(16)} is longer in lowercase`);
+      }
+    }
+    expect(isSrc20TickerCharacter('O')).toBe(true);
+    expect(tickerKey('ORDI')).toBe('ordi');
   });
 });
 

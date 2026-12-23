@@ -71,14 +71,27 @@ export function parseJsonObject(content: string): Record<string, unknown> | null
 }
 
 /**
- * Returns one spelling for all spellings of a ticker that differ only in case:
- * the first one that was asked for. BRC-20 and SRC-20 compare tickers in
- * lowercase, so `ordi` and `ORDI` are the same token.
+ * The key under which a BRC-20 or SRC-20 token is one and the same: its ticker
+ * in full Unicode lowercase, so `ordi` and `ORDI` are one token while `café`
+ * and `cafe` are two. OPI (`to_lowercase`, brc20_indexer.rs:1966) and
+ * stampchain (`lower`, src20.py:101) compare the same way.
  *
- * @param spellings - Lowercase ticker to the spelling that stands for it, filled by this function.
+ * The key of a valid ticker has at most 6 characters: a BRC-20 ticker has at
+ * most 6 UTF-8 bytes, an SRC-20 ticker at most 5 characters, and the only
+ * character whose lowercase is longer (İ) takes two bytes itself.
+ */
+export function tickerKey(ticker: string): string {
+  return ticker.toLowerCase();
+}
+
+/**
+ * Returns one spelling for all spellings of a ticker with the same `tickerKey`:
+ * the first one that was asked for.
+ *
+ * @param spellings - `tickerKey` to the spelling that stands for it, filled by this function.
  */
 export function oneSpelling(spellings: Map<string, string>, ticker: string): string {
-  const key = ticker.toLowerCase();
+  const key = tickerKey(ticker);
   const known = spellings.get(key);
   if (known !== undefined) {
     return known;
