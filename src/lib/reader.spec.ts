@@ -53,6 +53,13 @@ describe('readPushdata', () => {
     }
   });
 
+  it('rejects a direct push that runs past the end of the script', () => {
+    // OP_PUSHBYTES_75 with one byte, OP_PUSHBYTES_1 with none, OP_PUSHBYTES_2 with one
+    expect(() => readPushdata(new Uint8Array([0x4b, 0x01]), 0)).toThrow('Push at position 0 runs past the end of the script');
+    expect(() => readPushdata(new Uint8Array([0x01]), 0)).toThrow('Push at position 0 runs past the end of the script');
+    expect(() => readPushdata(new Uint8Array([OP_0, 0x02, 0x01]), 1)).toThrow('Push at position 1 runs past the end of the script');
+  });
+
   it('should handle direct push of 1-75 bytes correctly', () => {
     const raw = new Uint8Array([0x05, 0x01, 0x02, 0x03, 0x04, 0x05]); // Push 5 bytes directly
     const [result, pointer] = readPushdata(raw, 0);

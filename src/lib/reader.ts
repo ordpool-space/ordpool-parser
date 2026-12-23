@@ -109,6 +109,7 @@ export function readPushdata(raw: Uint8Array, pointer: number): [Uint8Array, num
 
   // Handle direct push of 1 to 75 bytes (OP_PUSHBYTES_1 to OP_PUSHBYTES_75)
   if (1 <= opcode && opcode <= 75) {
+    assertPushFits(raw, pointer, newPointer + opcode);
     return readBytes(raw, newPointer, opcode);
   }
 
@@ -129,15 +130,20 @@ export function readPushdata(raw: Uint8Array, pointer: number): [Uint8Array, num
   // that walks backwards through the script. u32 max is well within Number.
   let dataSize = Number(littleEndianBytesToBigInt(dataSizeArray));
 
-  // A push that claims more bytes than the script holds is not a push. Without
-  // this, readBytes clamps via subarray and the caller receives the REST OF THE
-  // SCRIPT as one chunk while the pointer jumps past the end: an inscription
-  // body, an Atomicals CBOR payload or the pubkey list a Stamps / SRC-20 /
-  // Counterparty decode builds its RC4 key from would all silently take on
-  // attacker-chosen shape. Every caller treats a throw as "not parseable".
-  if (nextPointer + dataSize > raw.length) {
+  assertPushFits(raw, pointer, nextPointer + dataSize);
+  return readBytes(raw, nextPointer, dataSize);
+}
+
+/**
+ * A push that claims more bytes than the script holds is not a push. Without
+ * this, readBytes clamps via subarray and the caller receives the REST OF THE
+ * SCRIPT as one chunk while the pointer jumps past the end: an inscription
+ * body, an Atomicals CBOR payload or the pubkey list a Stamps / SRC-20 /
+ * Counterparty decode builds its RC4 key from would all silently take on
+ * attacker-chosen shape. Every caller treats a throw as "not parseable".
+ */
+function assertPushFits(raw: Uint8Array, pointer: number, end: number): void {
+  if (end > raw.length) {
     throw new Error(`Push at position ${pointer} runs past the end of the script`);
   }
-
-  return readBytes(raw, nextPointer, dataSize);
 }
