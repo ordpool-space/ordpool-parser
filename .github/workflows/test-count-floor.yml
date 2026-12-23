@@ -44,10 +44,10 @@ jobs:
       # while still piping the same bytes into the floor check below.
       - name: Run tests and capture output
         id: jest
+        # GitHub sets `pipefail` only for an explicit `shell: bash`. With it a
+        # failing test fails this step; without it `tee` decides the result.
+        shell: bash
         run: npm test 2>&1 | tee jest-output.log
-        # `set -o pipefail` is the default in GH Actions for bash; an
-        # underlying jest failure will fail this step regardless of the
-        # floor check below.
 
       - name: Enforce test-count floor
         run: |
@@ -77,13 +77,10 @@ jobs:
             exit 1
           fi
 
-          # `npm test` is `test:node && test:browser`, so ONE failing test stops
-          # the browser config from running at all and leaves a single summary
-          # line. Summing that alone looks exactly like a mass deletion: on
-          # 2026-09-13 a flaky network test produced "632 tests missing" and
-          # sent two people hunting for deleted specs. Say what really happened.
+          # Both configs have to report. With a single summary line the sum
+          # would look like a mass deletion, so say what really happened.
           if [ "$SUMMARIES" -lt 2 ]; then
-            echo "::error::Only $SUMMARIES jest summary line(s) found, expected 2 (node + browser). A test FAILED and npm test short-circuited, so this is a test failure, NOT a coverage drop. Fix the failing test; the count below is meaningless until both configs run."
+            echo "::error::Only $SUMMARIES jest summary line(s) found, expected 2 (node + browser). One config did not run or did not finish, so this is NOT a coverage drop."
             grep -E '^(Tests:|Test Suites:|FAIL)' jest-output.log | head -20
             exit 1
           fi
