@@ -507,30 +507,105 @@ const JS_PATTERN = new RegExp(
 );
 
 /**
- * `js_formatting_patterns` (models.py:304-324), case-sensitive. `.` is
- * `[^\n]` as in Python, `\w` and `\b` as above.
+ * `js_formatting_patterns` (models.py:304-324), case-sensitive. `\w` and `\b`
+ * as above. The five patterns that contain `.*?` are the scanners below.
  */
 const JS_FORMATTING_PATTERNS = [
   `${B}function\\s+${WORD}+\\s*\\(`,
   `${B}var\\s+${WORD}+\\s*=`,
   `${B}let\\s+${WORD}+\\s*=`,
   `${B}const\\s+${WORD}+\\s*=`,
-  `${B}if\\s*\\([^\\n]*?\\)\\s*\\{`,
   `${B}else\\s*\\{`,
-  `${B}for\\s*\\([^\\n]*?\\)\\s*\\{`,
-  `${B}while\\s*\\([^\\n]*?\\)\\s*\\{`,
   `${B}class\\s+${WORD}+\\s*\\{`,
-  `${B}import\\s+[^\\n]*?\\s+from\\s+["']`,
   `${B}export\\s+(?:default\\s+)?${WORD}+\\s*`,
   `${B}new\\s+${WORD}+\\s*\\(`,
   `${B}return\\s+`,
   `${B}typeof\\s+${WORD}+`,
   `${B}instanceof\\s+${WORD}+`,
-  `${B}catch\\s*\\([^\\n]*?\\)\\s*\\{`,
   `${B}try\\s*\\{`,
   `${B}finally\\s*\\{`,
   `${B}=>\\s*\\{`,
 ].map(pattern => new RegExp(pattern, 'u'));
+
+/**
+ * Tokens of `\b<keyword>\s*\(.*?\)\s*\{` for the four keywords with that
+ * pattern: the opening part (group 1), a line feed (group 2), the closing part.
+ */
+const JS_BLOCK_TOKENS = ['if', 'for', 'while', 'catch'].map(
+  keyword => new RegExp(`(${B}${keyword}\\s*\\()|(\\n)|\\)\\s*\\{`, 'gu'),
+);
+
+/**
+ * Whether the text matches `\b<keyword>\s*\(.*?\)\s*\{`: a closing part
+ * follows an opening part with no line feed between them, since `.` excludes
+ * it. One pass over the tokens, so the time is linear in the text length.
+ */
+function hasJsBlock(code: string, tokens: RegExp): boolean {
+  let open = false;
+  for (const [, opening, lineFeed] of code.matchAll(tokens)) {
+    if (opening !== undefined) {
+      open = true;
+    } else if (lineFeed !== undefined) {
+      open = false;
+    } else if (open) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const JS_IMPORT = new RegExp(`${B}import(\\s+)`, 'gu');
+const JS_FROM = /(?<!\s)(\s+)from\s+["']/gu;
+
+/**
+ * Whether the text matches `\bimport\s+.*?\s+from\s+["']`, in linear time.
+ *
+ * For each `from` only the nearest `import` before it matters, because the
+ * text after an earlier one contains the text after the nearest one, line feeds
+ * included. The exception is `import from "`, whose single white space cannot
+ * serve both `\s+`; there the `import` before it decides.
+ */
+function hasJsImport(code: string): boolean {
+  const imports = Array.from(code.matchAll(JS_IMPORT), match => ({
+    end: match.index + 'import'.length,
+    bodyStart: match.index + match[0].length,
+  }));
+  if (imports.length === 0) {
+    return false;
+  }
+  const lineFeedBefore = lineFeedPositions(code);
+  let next = 0;
+  for (const match of code.matchAll(JS_FROM)) {
+    const bodyEnd = match.index;
+    while (next < imports.length && imports[next].end <= bodyEnd) {
+      next++;
+    }
+    let candidate = next - 1;
+    if (candidate >= 0 && imports[candidate].end === bodyEnd) {
+      if (match[1].length >= 2) {
+        return true;
+      }
+      candidate--;
+    }
+    if (candidate >= 0 && lineFeedBefore[bodyEnd] < imports[candidate].bodyStart) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** For each position, the index of the last line feed before it, or -1. */
+function lineFeedPositions(code: string): Int32Array {
+  const positions = new Int32Array(code.length + 1);
+  let last = -1;
+  for (let i = 0; i <= code.length; i++) {
+    positions[i] = last;
+    if (code.charCodeAt(i) === 0x0a) {
+      last = i;
+    }
+  }
+  return positions;
+}
 
 /**
  * `StampData.is_javascript` (models.py:292-328): the content decoded with
@@ -542,7 +617,9 @@ export function isStampJavascript(data: Uint8Array): boolean {
   if (!JS_PATTERN.test(code)) {
     return false;
   }
-  return JS_FORMATTING_PATTERNS.some(pattern => pattern.test(code));
+  return JS_FORMATTING_PATTERNS.some(pattern => pattern.test(code)) ||
+    JS_BLOCK_TOKENS.some(tokens => hasJsBlock(code, tokens)) ||
+    hasJsImport(code);
 }
 
 /** The file type stampchain records for a stamp file. */
