@@ -117,6 +117,12 @@ export function convertVerboseBlockToSimplePlus(block: BitcoinRpcVerboseBlock): 
         // witness: vin.txinwitness || [],
         witness: vin.txinwitness,
 
+        /**
+         * Hex-encoded scriptSig, absent for a coinbase input.
+         * Counterparty reads its P2SH-encoded messages from it.
+         */
+        scriptsig: vin.scriptSig?.hex,
+
         // NOT REQUIRED
         // /**
         //  * vout:

@@ -21,6 +21,7 @@ export interface TransactionSimple {
   fee: number;    // to calculate the CAT-21 fee rate
   vin: {
     txid: string;
+    scriptsig?: string; // the data of Counterparty's P2SH encoding
     witness?: string[] }[];
   vout: {
     scriptpubkey: string;

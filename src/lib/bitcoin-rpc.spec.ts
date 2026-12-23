@@ -58,6 +58,8 @@ describe('convertVerboseBlockToSimplePlus', () => {
         const expectedVin = expected.vin[vinIndex];
         expect(actualVin.txid).toEqual(expectedVin.txid);
         expect(actualVin.witness).toEqual(expectedVin.witness);
+        // The RPC gives a coinbase input its script under another name
+        expect(actualVin.scriptsig).toEqual(expectedVin.is_coinbase ? undefined : expectedVin.scriptsig);
       });
 
       // Compare vout
