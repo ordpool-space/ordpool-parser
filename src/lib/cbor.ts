@@ -451,7 +451,10 @@ function decode(
         const retObject: Record<string | number, unknown> = {};
         for (let i = 0; i < length || length < 0 && !readBreak(); ++i) {
           const key = decodeItem() as string | number;
-          retObject[key] = decodeItem();
+          // Defined, not assigned: every key becomes an own property, whatever its name.
+          Object.defineProperty(retObject, key, {
+            value: decodeItem(), writable: true, enumerable: true, configurable: true,
+          });
         }
         return retObject;
       case 6:
