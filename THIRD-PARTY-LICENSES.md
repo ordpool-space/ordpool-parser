@@ -194,6 +194,13 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## Alkanes protostone decoding
+
+- Files: `src/alkanes/`
+- Source: https://github.com/kungfuflex/alkanes-rs, commit `ea38c878931ff4b6dd64dd011962f2203d6e0a35`
+- License: MIT according to its Cargo.toml, no license file in the repository
+- Changes: Ported from Rust to TypeScript, limited to what one transaction shows.
+
 ## OpenRarity scoring
 
 - Files: `src/rarity/open-rarity.ts`
