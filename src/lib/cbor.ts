@@ -375,6 +375,13 @@ function decode(
     if (length < 0 && (majorType < 2 || 6 < majorType))
       throw "Invalid length";
 
+    // Every array element takes at least one byte and every map entry at least
+    // two, so a larger declared length can never be satisfied by the input.
+    const minimumItemBytes = majorType === 4 ? 1 : majorType === 5 ? 2 : 0;
+    if (length * minimumItemBytes > dataByteLength - offset) {
+      throw new Error('Insufficient data: the CBOR item claims more items than are available');
+    }
+
     // Major types 2 (byte string) and 3 (text string) share one payload
     // reader: a definite length reads that many bytes; a negative length marks
     // an indefinite-length string, whose chunks are concatenated until the
@@ -415,15 +422,14 @@ function decode(
         // matching what every reference does with the same bytes.
         return new TextDecoder('utf-8', { ignoreBOM: true, fatal: strictUtf8 }).decode(data);
       case 4:
-        let retArray;
+        // Grown element by element: the declared length alone allocates nothing.
+        const retArray: unknown[] = [];
         if (length < 0) {
-          retArray = [];
           while (!readBreak())
             retArray.push(decodeItem());
         } else {
-          retArray = new Array(length);
           for (let i = 0; i < length; ++i)
-            retArray[i] = decodeItem();
+            retArray.push(decodeItem());
         }
         return retArray;
       case 5:
