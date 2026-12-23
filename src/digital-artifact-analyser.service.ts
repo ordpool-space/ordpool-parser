@@ -95,7 +95,7 @@ export interface AnalyseTransactionOptions {
 /**
  * Analyses digital artifacts and returns ordpool transaction flags.
  *
- * Specification for version 1:
+ * Specification:
  *
  * if the asset is a Cat21
  * -> it should return ordpool_cat21
@@ -141,7 +141,12 @@ export interface AnalyseTransactionOptions {
  */
 export class DigitalArtifactAnalyserService {
 
-  static readonly version = 1;
+  /**
+   * Marks the counting rules of a statistics object (`OrdpoolStats.version`).
+   * It goes up when the same block gives other statistics than before, so that
+   * a consumer that stores them can tell which blocks to compute again.
+   */
+  static readonly version = 2;
 
   /**
    * Analyzes an array of transactions, parses digital artifacts,

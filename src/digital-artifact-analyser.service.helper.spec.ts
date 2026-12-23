@@ -644,4 +644,24 @@ describe('oneSpelling', () => {
     const spellings = new Map<string, string>();
     expect(['Ordi', 'ORDI', 'sats', 'ordi', 'SATS'].map(ticker => oneSpelling(spellings, ticker))).toEqual(['Ordi', 'Ordi', 'sats', 'Ordi', 'sats']);
   });
+
+  // OPI (`to_lowercase`) and stampchain (`lower`) compare in full Unicode
+  // lowercase, not only A to Z. A sigma is lowercased by its position, and
+  // İ becomes two characters.
+  it.each([
+    ['ÐÐ', 'ðð'],
+    ['ΣΑΣ', 'σας'],
+    ['İzmi', 'i\u0307zmi'],
+    ['ОРДИ', 'орди'],
+  ])('treats %s and %s as one ticker', (upper, lower) => {
+    const spellings = new Map<string, string>();
+    oneSpelling(spellings, upper);
+    expect([...spellings.keys()]).toEqual([lower]);
+    expect(oneSpelling(spellings, lower)).toBe(upper);
+  });
+
+  it.each([['café', 'cafe'], ['🐁🐁', '🌙🌙'], ['ẞ', 'ss'], ['İ', 'i']])('keeps %s and %s apart', (a, b) => {
+    const spellings = new Map<string, string>();
+    expect([oneSpelling(spellings, a), oneSpelling(spellings, b)]).toEqual([a, b]);
+  });
 });
