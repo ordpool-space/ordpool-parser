@@ -914,7 +914,9 @@ export class DigitalArtifactAnalyserService {
       isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_src20) ||
       isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_stamp) ||
       isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_src721) ||
-      isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_src101);
+      isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_src101) ||
+      isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_ots) ||
+      isFlagSetOnTransaction(tx, OrdpoolTransactionFlags.ordpool_alkanes);
   }
 
 
