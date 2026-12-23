@@ -84,7 +84,14 @@ export class RuneParserService {
     }
   }
 
-  // just checks for OP_RETURN (0x6a) OP_PUSHNUM_13 (0x5d) at the moment
+  /**
+   * Checks for an output script that starts with OP_RETURN (0x6a)
+   * OP_PUSHNUM_13 (0x5d), which is all ord looks at (runestone.rs, `payload`).
+   *
+   * The output type does not decide: Bitcoin Core calls an OP_RETURN script
+   * with a truncated push or an opcode that pushes nothing `nonstandard`, and
+   * both are cenotaphs.
+   */
   static hasRunestone(transaction: {
     vout: {
       scriptpubkey: string,
@@ -93,8 +100,7 @@ export class RuneParserService {
   }) {
 
     for (const vout of transaction.vout) {
-      if (vout.scriptpubkey_type === 'op_return' &&
-          vout.scriptpubkey.startsWith('6a5d')) {
+      if (vout.scriptpubkey.startsWith('6a5d')) {
         return true;
       }
     }

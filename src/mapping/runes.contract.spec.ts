@@ -133,6 +133,20 @@ describe('runes mapping contracts', () => {
 
   // D-06: cosmetic, the parser parts.
 
+  it('the script alone decides, not the output type (SYNTHETIC INPUT: the output script of a real runestone, replaced)', () => {
+    // Bitcoin Core calls these scripts `nonstandard`, Esplora calls them `op_return`:
+    // OP_RETURN OP_PUSHNUM_13 followed by a truncated OP_PUSHDATA1, by OP_VERIFY
+    for (const scriptpubkey of ['6a5d4c', '6a5d69']) {
+      for (const scriptpubkey_type of ['nonstandard', 'op_return']) {
+        const tx = readTransaction('28baf9374797230174803b0c3f63fd39e22bb1972a25cc2af4e791ca8fc89dae');
+        const vout = tx.vout.map(output => output.scriptpubkey.startsWith('6a5d') ? { ...output, scriptpubkey, scriptpubkey_type } : output);
+        const parsed = RuneParserService.parse({ ...tx, vout });
+        expect(parsed?.runestone).toBe(null);
+        expect(parsed?.cenotaph?.flaws).toEqual([scriptpubkey === '6a5d4c' ? 'invalid_script' : 'opcode']);
+      }
+    }
+  });
+
   it('CEN-01: a cenotaph keeps every flaw; flaws[0] is the single flaw ord records', () => {
     const parsed = RuneParserService.parse(readTransaction('25d919c2f02c00ef26a4d674ac1ecffd92684bce35fc449b7834841fd017a9f9'));
     expect(parsed?.cenotaph?.flaws).toEqual(['truncated_field', 'unrecognized_even_tag']);
