@@ -201,6 +201,13 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - License: MIT according to its Cargo.toml, no license file in the repository
 - Changes: Ported from Rust to TypeScript, limited to what one transaction shows.
 
+## Stamp file type detection and SRC-20 ticker characters
+
+- Files: `src/stamp/`, `src/types/src20-tick-charset.ts`
+- Source: https://github.com/stampchain-io/btc_stamps
+- License: GNU Affero General Public License v3.0
+- Note: Parts of these files are ported from this project. The MIT license of this package does not cover those parts.
+
 ## OpenRarity scoring
 
 - Files: `src/rarity/open-rarity.ts`
