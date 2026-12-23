@@ -131,7 +131,7 @@ SOFTWARE.
 
 ## Counterparty message decoding
 
-- Files: `src/counterparty/`, `src/stamp/counterparty-issuance.ts`
+- Files: `src/counterparty/` and the issuance decoding in `src/stamp/`
 - Source: https://github.com/CounterpartyXCP/counterparty-core, commit `1cad18a5843bdbb58070060deaf293ef8c7b92fe`
 - License: MIT
 - Changes: Ported from Rust and Python to TypeScript, limited to what one transaction shows. Includes the mainnet burns data set.
