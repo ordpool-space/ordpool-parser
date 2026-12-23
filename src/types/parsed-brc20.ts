@@ -61,6 +61,9 @@ const MAX_DECIMALS = 18;
 /** OPI `MAX_AMOUNT = (2^64 - 1) * 10^18` (config.rs), in 18-decimal base units. */
 const MAX_AMOUNT = ((1n << 64n) - 1n) * 10n ** 18n;
 
+/** Digits of 2^64 - 1, the integer part of MAX_AMOUNT. */
+const MAX_INTEGER_DIGITS = 20;
+
 /** The JSON NUL escape `\u0000` as text. OPI rejects content holding it anywhere (opi-core brc20.rs:31-46). */
 const NUL_ESCAPE = '\\u0000';
 
@@ -142,6 +145,10 @@ export function isValidBrc20Amount(value: unknown, decimals: number, allowZero: 
   }
   const [integerPart, fractionPart = ''] = value.split('.');
   if (fractionPart.length > MAX_DECIMALS || fractionPart.length > decimals) {
+    return false;
+  }
+  // Digits decide before the conversion, whose cost grows with their number
+  if (integerPart.replace(/^0+/, '').length > MAX_INTEGER_DIGITS) {
     return false;
   }
   const baseUnits = BigInt(integerPart + fractionPart.padEnd(MAX_DECIMALS, '0'));
