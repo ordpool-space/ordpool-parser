@@ -121,13 +121,15 @@ export function convertToActivities(data: Map<string, number>): MintActivities {
 }
 
 /**
- * Escapes a text field of the compact formats. A ticker is any text and a rune
- * symbol any character, so both can hold the separators `,` and `|`: these two
- * and `%` itself are written as in a URL.
+ * Escapes a text field of the compact formats. A ticker is any text, a rune
+ * symbol any character, and the supply, limit and decimals of a deploy are the
+ * text of the inscription (`21,000,000`). All of them can hold the separators
+ * `,` and `|`: these two and `%` itself are written as in a URL.
  *
  * ordpool's backend builds the same strings in SQL
- * (OrdpoolBlocksRepository.ts, ORDPOOL_ACTIVITY_DB_FIELDS) and escapes the
- * same three characters there, `%` first.
+ * (OrdpoolBlocksRepository.ts, ORDPOOL_ACTIVITY_DB_FIELDS) and has to escape
+ * the same three characters in the same fields there, `%` first. The
+ * `compactTo...` functions undo it, a caller must not do so again.
  */
 export function escapeCompactField(text: string): string {
   return text.replace(/%/g, '%25').replace(/,/g, '%2C').replace(/\|/g, '%7C');
@@ -136,6 +138,21 @@ export function escapeCompactField(text: string): string {
 /** Reads a text field written by `escapeCompactField`. Any other `%` stays as it is. */
 export function unescapeCompactField(text: string): string {
   return text.replace(/%(25|2C|7C)/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+}
+
+/**
+ * Splits a compact list into its entries and each entry into its fields. An
+ * entry with fewer fields than `fieldCount` (a list that was cut off) is left
+ * out, further fields are ignored.
+ */
+function splitCompactEntries(data: string, fieldCount: number): string[][] {
+  if (!data) {
+    return [];
+  }
+
+  return data.split(',')
+    .map(entry => entry.split('|', fieldCount))
+    .filter(fields => fields.length === fieldCount);
 }
 
 /**
@@ -151,7 +168,7 @@ export function mintActivityToCompact(data: MintActivities): string {
 
 /**
  * Converts a compact comma-separated string of mint activities into an array of mint activities.
- * Each activity in the string is represented as `identifier,count`.
+ * Each activity in the string is represented as `identifier,count`. One without a count is left out.
  *
  * @param data - A comma-separated string where each activity is represented as `identifier,count`.
  * @returns An array of mint activities as tuples `[identifier, count]`.
@@ -164,8 +181,10 @@ export function compactToMintActivity(data: string): MintActivities {
   return data.split(',').reduce<MintActivities>((acc, entry, index, array) => {
     if (index % 2 === 0) {
       const identifier = unescapeCompactField(entry);
-      const count = Number(array[index + 1]);
-      acc.push([identifier, count]);
+      const count = array[index + 1];
+      if (count) {
+        acc.push([identifier, Number(count)]);
+      }
     }
     return acc;
   }, []);
@@ -244,11 +263,7 @@ export function runeEtchAttemptsToCompact(attempts: RuneEtchAttempt[]): string {
  * @returns An array of parsed RuneEtchAttempt objects.
  */
 export function compactToRuneEtchAttempts(data: string): RuneEtchAttempt[] {
-  if (!data) {
-    return [];
-  }
-
-  return data.split(',').map(entry => {
+  return splitCompactEntries(data, 13).map(fields => {
     const [
       txId,
       runeId,
@@ -263,7 +278,7 @@ export function compactToRuneEtchAttempts(data: string): RuneEtchAttempt[] {
       heightStart,
       heightEnd,
       turbo
-    ] = entry.split('|', 13);
+    ] = fields;
 
     return {
       txId,
@@ -285,29 +300,15 @@ export function compactToRuneEtchAttempts(data: string): RuneEtchAttempt[] {
 
 /**
  * Converts an array of BRC-20 deploy attempts into a compact comma-separated string format.
- * Each attempt's values are separated by pipes (|), the ticker is escaped (`escapeCompactField`).
+ * Each attempt's values are separated by pipes (|), the texts are escaped (`escapeCompactField`).
  *
  * @param data - The array of BRC-20 deploy attempts to compact.
  * @returns A comma-separated string where each attempt is represented as `txId|ticker|maxSupply|mintLimit|decimals`.
  */
 export function brc20DeployAttemptsToCompact(data: Brc20DeployAttempt[]): string {
   return data
-    .map(a => `${a.txId}|${escapeCompactField(a.ticker)}|${a.maxSupply}|${a.mintLimit ?? ''}|${a.decimals ?? ''}`)
+    .map(a => `${a.txId}|${[a.ticker, a.maxSupply, a.mintLimit ?? '', a.decimals ?? ''].map(escapeCompactField).join('|')}`)
     .join(',');
-}
-
-/**
- * Shared scaffolding for the compact deploy-attempt decoders: an empty string
- * is no attempts, otherwise each comma-separated `txId|ticker|maxSupply|mintLimit|decimals`
- * entry is split into at most five fields and handed to the per-protocol
- * `build`, which keeps its own field-coercion rules.
- */
-function splitCompactEntries<T>(data: string, build: (fields: string[]) => T): T[] {
-  if (!data) {
-    return [];
-  }
-
-  return data.split(',').map((entry) => build(entry.split('|', 5)));
 }
 
 /**
@@ -317,25 +318,22 @@ function splitCompactEntries<T>(data: string, build: (fields: string[]) => T): T
  * @returns An array of BRC-20 deploy attempts.
  */
 export function compactToBrc20DeployAttempts(data: string): Brc20DeployAttempt[] {
-  return splitCompactEntries(data, ([txId, ticker, maxSupply, mintLimit, decimals]) => ({
-    txId,
-    ticker: unescapeCompactField(ticker),
-    maxSupply,
-    mintLimit: mintLimit || undefined,
-    decimals: decimals || undefined
+  return compactToSrc20DeployAttempts(data).map(attempt => ({
+    ...attempt,
+    mintLimit: attempt.mintLimit || undefined,
   }));
 }
 
 /**
  * Converts an array of SRC-20 deploy attempts into a compact comma-separated string format.
- * Each attempt's values are separated by pipes (|), the ticker is escaped (`escapeCompactField`).
+ * Each attempt's values are separated by pipes (|), the texts are escaped (`escapeCompactField`).
  *
  * @param data - The array of SRC-20 deploy attempts to compact.
  * @returns A comma-separated string where each attempt is represented as `txId|ticker|maxSupply|mintLimit|decimals`.
  */
 export function src20DeployAttemptsToCompact(data: Src20DeployAttempt[]): string {
   return data
-    .map(a => `${a.txId}|${escapeCompactField(a.ticker)}|${a.maxSupply}|${a.mintLimit}|${a.decimals ?? ''}`)
+    .map(a => `${a.txId}|${[a.ticker, a.maxSupply, a.mintLimit, a.decimals ?? ''].map(escapeCompactField).join('|')}`)
     .join(',');
 }
 
@@ -346,13 +344,16 @@ export function src20DeployAttemptsToCompact(data: Src20DeployAttempt[]): string
  * @returns An array of SRC-20 deploy attempts.
  */
 export function compactToSrc20DeployAttempts(data: string): Src20DeployAttempt[] {
-  return splitCompactEntries(data, ([txId, ticker, maxSupply, mintLimit, decimals]) => ({
-    txId,
-    ticker: unescapeCompactField(ticker),
-    maxSupply,
-    mintLimit,
-    decimals: decimals || undefined
-  }));
+  return splitCompactEntries(data, 5).map(([txId, ...texts]) => {
+    const [ticker, maxSupply, mintLimit, decimals] = texts.map(unescapeCompactField);
+    return {
+      txId,
+      ticker,
+      maxSupply,
+      mintLimit,
+      decimals: decimals || undefined
+    };
+  });
 }
 
 /**
@@ -443,22 +444,15 @@ export function constructCat21Mint(
  *
  * @param compact - A string in the format: "transactionId|fee|weight,transactionId2|fee2|weight2,...".
  * @returns An array of MinimalCat21Mint objects.
- * @throws An error if the compact format is invalid or missing required fields.
  */
 export function compactToMinimalCat21Mints(compact: string): MinimalCat21Mint[] {
-  if (!compact) {
-    return [];
-  }
-
-  return compact.split(',').map((entry) => {
-    const [transactionId, fee, weight] = entry.split('|', 3);
-
-    return {
+  return splitCompactEntries(compact, 3)
+    .filter(([, fee, weight]) => fee && weight)
+    .map(([transactionId, fee, weight]) => ({
       transactionId,
       fee: parseInt(fee, 10),
       weight: parseInt(weight, 10),
-    };
-  });
+    }));
 }
 
 /**

@@ -638,6 +638,57 @@ describe('Separators inside a text field of the compact formats', () => {
     expect(src20DeployAttemptsToCompact(attempts)).toBe(compact);
     expect(compactToSrc20DeployAttempts(compact)).toEqual(attempts);
   });
+
+  const TEXTS = [',', '|', '%', '%2C', '21,090,109.42069', 'a|,b%7C', '|,|,', ''];
+
+  it.each([
+    ['BRC-20', brc20DeployAttemptsToCompact, compactToBrc20DeployAttempts],
+    ['SRC-20', src20DeployAttemptsToCompact, compactToSrc20DeployAttempts],
+  ])('keeps every text of a %s deploy', (_name, toCompact, fromCompact) => {
+    const plain = { txId: 'tx', ticker: 'ordi', maxSupply: '21000000', mintLimit: '1000', decimals: '18' };
+    for (const field of ['ticker', 'maxSupply', 'mintLimit', 'decimals'] as const) {
+      const attempts = TEXTS.map(text => ({ ...plain, [field]: text }));
+      const read = fromCompact(toCompact(attempts));
+      // an empty limit or empty decimals can read back as absent
+      expect(read.map(attempt => attempt[field] ?? '')).toEqual(TEXTS);
+      expect(read.map(attempt => ({ ...attempt, [field]: '' }))).toEqual(TEXTS.map(() => ({ ...plain, [field]: '' })));
+    }
+  });
+});
+
+describe('Compact lists that are cut off', () => {
+  const deploys = ['tx1', 'tx2'].map(txId => ({ txId, ticker: 'a,b', maxSupply: '21,000', mintLimit: '1|0', decimals: '8' }));
+  const etchings = ['tx1', 'tx2'].map(txId => ({
+    txId, runeId: '840000:1', runeName: 'AB', divisibility: 2, premine: '3', symbol: '|', cap: '4', amount: '5',
+    offsetStart: '6', offsetEnd: '7', heightStart: '8', heightEnd: '9', turbo: true,
+  }));
+  const cats = ['tx1', 'tx2'].map(transactionId => ({ transactionId, fee: 100, weight: 700 }));
+
+  it.each<[string, string, (data: string) => unknown[], unknown[]]>([
+    ['BRC-20 deploys', brc20DeployAttemptsToCompact(deploys), compactToBrc20DeployAttempts, deploys],
+    ['SRC-20 deploys', src20DeployAttemptsToCompact(deploys), compactToSrc20DeployAttempts, deploys],
+    ['rune etchings', runeEtchAttemptsToCompact(etchings), compactToRuneEtchAttempts, etchings],
+    ['cat mints', minimalCat21MintsToCompact(cats), compactToMinimalCat21Mints, cats],
+  ])('leaves out %s without all fields', (_name, compact, read, all) => {
+    expect(read(compact)).toEqual(all);
+    const lastSeparator = compact.lastIndexOf('|');
+    const secondEntry = compact.indexOf(',');
+    for (let length = secondEntry; length <= lastSeparator; length++) {
+      expect(read(compact.slice(0, length))).toEqual([all[0]]);
+    }
+    for (let length = 0; length <= compact.indexOf('|'); length++) {
+      expect(read(compact.slice(0, length))).toEqual([]);
+    }
+  });
+
+  it('leaves out a cat mint without a weight', () => {
+    expect(compactToMinimalCat21Mints('tx1|100|700,tx2|100|')).toEqual([cats[0]]);
+  });
+
+  it('leaves out a mint without a count', () => {
+    expect(compactToMintActivity('ordi,3,sats')).toEqual([['ordi', 3]]);
+    expect(compactToMintActivity('ordi,3,sats,')).toEqual([['ordi', 3]]);
+  });
 });
 
 describe('tickerKey', () => {
