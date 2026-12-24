@@ -61,3 +61,23 @@ export function hasLoneSurrogateEscape(json: string): boolean {
   }
   return false;
 }
+
+/**
+ * True when objects and arrays are nested more than `limit` levels deep. Stops
+ * at the first level too many.
+ *
+ * @param json - Valid JSON. The caller checks it.
+ */
+export function isJsonDeeperThan(json: string, limit: number): boolean {
+  let depth = 0;
+  for (const token of jsonTokens(json)) {
+    if (token === '{' || token === '[') {
+      if (++depth > limit) {
+        return true;
+      }
+    } else if (token === '}' || token === ']') {
+      depth--;
+    }
+  }
+  return false;
+}

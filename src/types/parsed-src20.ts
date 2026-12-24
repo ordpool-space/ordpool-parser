@@ -1,3 +1,4 @@
+import { bytesToStrictUnicodeString } from "../lib/conversions";
 import { jsonTokens } from "../lib/json-tokens";
 import { DigitalArtifact } from "./digital-artifact";
 import { parseProtocolJson } from "./parsed-protocol";
@@ -75,6 +76,9 @@ const SRC20_OPS = ['deploy', 'mint', 'transfer'] as const;
  * An amount written as a JSON number that a JavaScript number cannot hold
  * exactly comes back as the string it is written as: Python, which the
  * reference runs on, reads integers of any size.
+ *
+ * The ticker comes back as the reference converts it before it checks length
+ * and characters, see `convertSrc20Ticker`.
  */
 export function parseSrc20Content(content: string): Src20Parsed | null {
   const parsed = parseProtocolJson<Src20Parsed>(content, 'src-20', SRC20_OPS, true);
@@ -90,7 +94,26 @@ export function parseSrc20Content(content: string): Src20Parsed | null {
       }
     }
   }
+  if (typeof parsed.tick === 'string') {
+    parsed.tick = convertSrc20Ticker(parsed.tick);
+  }
   return parsed;
+}
+
+/**
+ * `convert_to_utf8_string` (src20.py:602-618): a ticker whose characters are
+ * all below U+0100 is read as the bytes of a UTF-8 text, so the four characters
+ * U+00F0 U+009F U+0098 U+0080 are the ticker U+1F600.
+ *
+ * Characters below U+0100 that are no UTF-8 make the reference drop the
+ * transaction (UnicodeDecodeError is a ValueError, stamp.py:48). They stay as
+ * they are here: one of them is above U+007F and thereby no ticker character.
+ */
+function convertSrc20Ticker(ticker: string): string {
+  if (!/^[\x00-\xff]*$/.test(ticker)) {
+    return ticker;
+  }
+  return bytesToStrictUnicodeString(Uint8Array.from(ticker, character => character.charCodeAt(0))) ?? ticker;
 }
 
 /** A JavaScript number holds every decimal number of up to 15 digits. */

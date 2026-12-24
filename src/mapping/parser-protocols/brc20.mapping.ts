@@ -11,4 +11,6 @@ export const BRC20_MAPPING: readonly MappingRow[] = [
   { id: 'BRC-09', value: 'not cursed_for_brc20', status: 'deliberate', ref: 'B-53', test: 'src/mapping/parser-protocols/brc20.contract.spec.ts' },
   { id: 'BRC-10', value: 'location required', status: 'deliberate', ref: 'D-28', test: 'src/mapping/parser-protocols/brc20.contract.spec.ts' },
   { id: 'BRC-11', value: 'no half of a surrogate pair in any key or value', status: 'match', ref: 'B-53', test: 'src/mapping/parser-protocols/brc20.contract.spec.ts' },
+  { id: 'BRC-12', value: 'at most 127 levels of objects and arrays', status: 'match', ref: 'B-53', test: 'src/mapping/parser-protocols/brc20.contract.spec.ts' },
+  { id: 'BRC-13', value: 'finite f64 in every remaining value', status: 'match', ref: 'B-53', test: 'src/mapping/parser-protocols/brc20.contract.spec.ts' },
 ];

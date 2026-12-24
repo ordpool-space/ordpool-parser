@@ -1,4 +1,4 @@
-import { hasLoneSurrogateEscape } from '../lib/json-tokens';
+import { hasLoneSurrogateEscape, isJsonDeeperThan } from '../lib/json-tokens';
 import { parseProtocolJson } from './parsed-protocol';
 
 export type BrC20Operation = 'deploy' | 'mint' | 'transfer';
@@ -65,19 +65,46 @@ const MAX_AMOUNT = ((1n << 64n) - 1n) * 10n ** 18n;
 /** Digits of 2^64 - 1, the integer part of MAX_AMOUNT. */
 const MAX_INTEGER_DIGITS = 20;
 
+/** The levels of objects and arrays serde_json reads, its `remaining_depth: 128` has to stay above 0 (de.rs). */
+const MAX_JSON_DEPTH = 127;
+
 /** The JSON NUL escape `\u0000` as text. OPI rejects content holding it anywhere (opi-core brc20.rs:31-46). */
 const NUL_ESCAPE = '\\u0000';
 
 /**
  * Type guard: parses raw content string and returns typed BRC-20 object or null.
  *
- * Half of a surrogate pair as an escape, in any key or value, is no BRC-20:
  * OPI reads the whole content with `serde_json::from_slice` (opi-core
- * brc20.rs:56), which rejects it (serde_json read.rs, `parse_unicode_escape`).
+ * brc20.rs:56), so what serde_json rejects is no BRC-20, wherever it stands,
+ * in a value that a repeated key overwrites as well:
+ * - half of a surrogate pair as an escape (read.rs, `parse_unicode_escape`),
+ * - more than 127 levels of objects and arrays (de.rs, `remaining_depth: 128`).
+ *
+ * A number beyond f64 counts only in the values that remain, see
+ * `hasOnlyFiniteNumbers`.
  */
 export function parseBrc20Content(content: string): BrC20Parsed | null {
   const parsed = parseProtocolJson<BrC20Parsed>(content, 'brc-20', BRC20_OPS);
-  return parsed && !hasLoneSurrogateEscape(content) ? parsed : null;
+  if (!parsed || hasLoneSurrogateEscape(content) || isJsonDeeperThan(content, MAX_JSON_DEPTH) || !hasOnlyFiniteNumbers(parsed)) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * OPI `is_json_body` (finalize.rs:698-719): every number is a finite f64.
+ * JSON.parse reads a number beyond f64 as Infinity. OPI walks the parsed value,
+ * in which a repeated key has kept its last value only: its serde_json has the
+ * feature `arbitrary_precision` (opi-brc20 Cargo.toml), with which reading
+ * alone rejects no number.
+ *
+ * @param value - Parsed JSON of at most `MAX_JSON_DEPTH` levels.
+ */
+function hasOnlyFiniteNumbers(value: unknown): boolean {
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+  return typeof value !== 'object' || value === null || Object.values(value).every(hasOnlyFiniteNumbers);
 }
 
 /**
@@ -104,8 +131,8 @@ export function isBrc20ContentType(contentType: string | undefined): boolean {
  *   body is not JSON to OPI, so it is not BRC-20. It must be valid UTF-8
  *   (`serde_json::from_slice`, which rejects a leading byte order mark) and must not contain the text `\u0000`.
  *
- * Not decided here: `cursed_for_brc20` (depends on the inscription's position
- * among the index's inscriptions) and OPI's finite-number `is_json` rule.
+ * Not decided here: `cursed_for_brc20`, which depends on the inscription's
+ * position among the index's inscriptions.
  */
 export function parseBrc20Inscription(
   contentType: string | undefined,

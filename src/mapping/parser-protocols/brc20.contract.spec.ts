@@ -288,4 +288,64 @@ describe('parser-protocols mapping contracts: BRC-20', () => {
     // All of them except the 2,048 surrogates and \u0000
     expect(returned).toBe(0x10000 - 0x800 - 1);
   });
+
+  describe('values serde_json does not read', () => {
+    const meme = inscriptionOf(MEME_MINT);
+    const body = decode(meme.getDataRaw());
+    /** The real meme mint with more fields in front of its amount. */
+    const mintWith = (fields: string) => {
+      expect(body).toContain('"amt":"1"');
+      return body.replace('"amt":"1"', `${fields},"amt":"1"`);
+    };
+    const isBrc20 = (text: string) => parseBrc20Inscription(meme.contentType, encode(text), 783274) !== null;
+
+    /** Arrays, objects or both in turn, `levels` deep. */
+    const nested: Record<string, (levels: number) => string> = {
+      arrays: levels => '['.repeat(levels) + ']'.repeat(levels),
+      objects: levels => '{"a":'.repeat(levels) + '1' + '}'.repeat(levels),
+      both: levels => {
+        let json = '1';
+        for (let level = 0; level < levels; level++) {
+          json = level % 2 ? `[${json}]` : `{"a":${json}}`;
+        }
+        return json;
+      },
+    };
+
+    for (const [name, nest] of Object.entries(nested)) {
+      it(`BRC-12: 127 levels are BRC-20 and 128 are not, ${name} (serde_json de.rs, remaining_depth)`, () => {
+        // The inscription's own object is the first level
+        expect(isBrc20(mintWith(`"x":${nest(126)}`))).toBe(true);
+        expect(isBrc20(mintWith(`"x":${nest(127)}`))).toBe(false);
+        // A repeated key overwrites the value, serde_json has read it by then
+        expect(isBrc20(mintWith(`"x":${nest(126)},"x":1`))).toBe(true);
+        expect(isBrc20(mintWith(`"x":${nest(127)},"x":1`))).toBe(false);
+      });
+    }
+
+    it('BRC-12: 100,000 levels are no BRC-20 and do not stop the analyser', async () => {
+      for (const nest of Object.values(nested).slice(0, 2)) {
+        const text = mintWith(`"x":${nest(100_000)}`);
+        expect(isBrc20(text)).toBe(false);
+        const changed = { ...meme, getDataRaw: () => encode(text), getContent: async () => text };
+        const { flags } = await DigitalArtifactAnalyserService.analyse(changed, 783274);
+        expect(flags & (OrdpoolTransactionFlags.ordpool_brc20 | BRC20_OPS)).toBe(0n);
+      }
+    });
+
+    it('BRC-13: every number is a finite f64 (finalize.rs:698-719)', () => {
+      for (const number of ['1.7976931348623157e308', '-1.7976931348623157e308', '1.7976931348623158e308', '1e-400', '-1e-400', '0e999999999999', '1' + '0'.repeat(308)]) {
+        expect([number, isBrc20(mintWith(`"x":${number}`))]).toEqual([number, true]);
+      }
+      for (const number of ['1.7976931348623159e308', '-1.7976931348623159e308', '1e400', '-1e400', '1e999999999999', '1' + '0'.repeat(309)]) {
+        expect([number, isBrc20(mintWith(`"x":${number}`))]).toEqual([number, false]);
+        expect([number, isBrc20(mintWith(`"x":[{"y":${number}}]`))]).toEqual([number, false]);
+        // As text it is no number
+        expect([number, isBrc20(mintWith(`"x":"${number}"`))]).toEqual([number, true]);
+      }
+      // OPI checks the parsed value, in which the last value of a repeated key remains
+      expect(isBrc20(mintWith('"x":1e400,"x":1'))).toBe(true);
+      expect(isBrc20(mintWith('"x":1,"x":1e400'))).toBe(false);
+    });
+  });
 });

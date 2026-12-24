@@ -12,6 +12,8 @@ import { getSrc20Flaws, parseSrc20Content } from '../../types/parsed-src20';
 import { parseSrc721Content } from '../../types/parsed-src721';
 import { ParsedStamp } from '../../types/parsed-stamp';
 import { createHash } from 'crypto';
+import { DigitalArtifactAnalyserService } from '../../digital-artifact-analyser.service';
+import { bytesToHex } from '../../lib/conversions';
 import { CP_TAPROOT_SUPPORT_BLOCK } from '../../counterparty/counterparty-parser.service.helper';
 import { CounterpartyParserService } from '../../counterparty/counterparty-parser.service';
 import { POOR_SUFFIXES, stampClass } from '../../stamp/stamp-class';
@@ -595,6 +597,59 @@ describe('stamps mapping contracts', () => {
       }
     }
     expect(valid).toBeGreaterThan(0);
+  });
+
+  it('SRC20-08: a ticker with characters below U+0100 only is read as UTF-8 bytes, before its length and characters are checked', async () => {
+    const mintOf = (tick: string) => {
+      const mint = parseSrc20Content(`{"p":"src-20","op":"mint","tick":"${tick}","amt":"1"}`);
+      return mint && [mint.tick, getSrc20Flaws(mint)];
+    };
+    const asBytes = (text: string) => String.fromCharCode(...new TextEncoder().encode(text));
+
+    expect(mintOf(String.raw`\u00f0\u009f\u0098\u0080`)).toEqual(['😀', []]);
+    expect(mintOf(asBytes('A😀b'))).toEqual(['A😀b', []]);
+    // 20 characters as written, 5 after the conversion; 24 and 6
+    expect(mintOf(asBytes('😀'.repeat(5)))).toEqual(['😀'.repeat(5), []]);
+    expect(mintOf(asBytes('😀'.repeat(6)))).toEqual(['😀'.repeat(6), ['ticker_too_long']]);
+    expect(mintOf('😀')).toEqual(['😀', []]);
+    expect(mintOf('STEVE')).toEqual(['STEVE', []]);
+    // Converted once, and what is no ticker character afterwards is a flaw
+    expect(mintOf(asBytes(asBytes('😀')))).toEqual([asBytes('😀'), ['invalid_ticker']]);
+    expect(mintOf(asBytes('é'))).toEqual(['é', ['invalid_ticker']]);
+    // No UTF-8: UnicodeDecodeError in the reference
+    expect(mintOf('é')).toEqual(['é', ['invalid_ticker']]);
+    expect(mintOf(asBytes('😀').slice(0, 3))?.[1]).toEqual(['invalid_ticker']);
+    // One character above U+00FF: nothing is converted
+    expect(mintOf('😀' + asBytes('😀'))?.[1]).toEqual(['invalid_ticker']);
+    // The low byte of U+0141 is the letter A
+    expect(mintOf('\u0141')).toEqual(['\u0141', ['invalid_ticker']]);
+  });
+
+  it('SRC20-08: both spellings of a ticker are one token in the statistics of a block', async () => {
+    /** The real OLGA transfer with another JSON in its P2WSH outputs. */
+    const withJson = (json: string, txid: string) => {
+      const tx = readTransaction(SRC20_OLGA);
+      const text = new TextEncoder().encode(`stamp:${json}`);
+      const data = new Uint8Array(Math.ceil((text.length + 2) / 32) * 32);
+      data.set([text.length >> 8, text.length & 0xff]);
+      data.set(text, 2);
+      const programs = [];
+      for (let start = 0; start < data.length; start += 32) {
+        programs.push({ ...tx.vout[1], scriptpubkey: '0020' + bytesToHex(data.subarray(start, start + 32)), scriptpubkey_type: 'v0_p2wsh' });
+      }
+      return { ...tx, txid, vout: [tx.vout[0], ...programs] };
+    };
+    const mint = (tick: string) => `{"p":"src-20","op":"mint","tick":"${tick}","amt":"1"}`;
+    const deploy = `{"p":"src-20","op":"deploy","tick":"${String.raw`\u00f0\u009f\u0098\u0080`}","max":"100","lim":"1"}`;
+    const stats = await DigitalArtifactAnalyserService.analyseTransactions([
+      withJson(mint(String.raw`\u00f0\u009f\u0098\u0080`), '1'.repeat(64)),
+      withJson(mint('😀'), '2'.repeat(64)),
+      withJson(deploy, '3'.repeat(64)),
+    ]);
+    expect(stats.amounts.src20Mint).toBe(2);
+    expect(stats.src20.src20MintActivity).toEqual([['😀', 2]]);
+    expect(stats.src20.mostActiveMint).toBe('😀');
+    expect(stats.src20.src20DeployAttempts.map(attempt => attempt.ticker)).toEqual(['😀']);
   });
 
   it('SRC101-01: ops deploy, mint, transfer, renew, setrecord, compared ignoring case', () => {

@@ -1,4 +1,4 @@
-import { hasLoneSurrogateEscape, jsonTokens } from './json-tokens';
+import { hasLoneSurrogateEscape, isJsonDeeperThan, jsonTokens } from './json-tokens';
 
 describe('jsonTokens', () => {
   it('reads every token as it is written', () => {
@@ -43,5 +43,14 @@ describe('hasLoneSurrogateEscape', () => {
         expect([mix, hasLoneSurrogateEscape(`"${mix}"`)]).toEqual([mix, !survives]);
       }
     }
+  });
+});
+
+describe('isJsonDeeperThan', () => {
+  it('counts the levels that are open at the same time, not the brackets', () => {
+    expect(isJsonDeeperThan('[[1],[2],{"a":[]}]', 3)).toBe(false);
+    expect(isJsonDeeperThan('[[1],[2],{"a":[]}]', 2)).toBe(true);
+    expect(isJsonDeeperThan('"[[[["', 0)).toBe(false);
+    expect(isJsonDeeperThan(String.raw`["\"[[[["]`, 1)).toBe(false);
   });
 });
