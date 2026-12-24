@@ -37,3 +37,27 @@ export function* jsonTokens(json: string): Generator<string> {
 export function isJsonWhitespace(char: string): boolean {
   return char === ' ' || char === '\t' || char === '\n' || char === '\r';
 }
+
+/**
+ * One escape of a JSON string: a surrogate pair, half of one (captured), or
+ * any other escape by its first two characters, so that the text of an
+ * escaped backslash is never read as an escape.
+ */
+const JSON_ESCAPE = /\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|(u[dD][89a-fA-F][0-9a-fA-F]{2})|.)/g;
+
+/**
+ * True when a key or a value holds half of a surrogate pair as an escape
+ * (`\ud800`). Such a string has no UTF-8 form. JSON.parse accepts it, stricter
+ * readers reject the whole text. A value that a repeated key overwrites counts
+ * as well, which is why this reads the text and not the parsed object.
+ *
+ * @param json - Valid JSON, decoded from UTF-8. The caller checks it.
+ */
+export function hasLoneSurrogateEscape(json: string): boolean {
+  for (const [, half] of json.matchAll(JSON_ESCAPE)) {
+    if (half !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}

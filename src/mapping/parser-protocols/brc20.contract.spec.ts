@@ -189,6 +189,8 @@ describe('parser-protocols mapping contracts: BRC-20', () => {
     expect(flawsWith('"max": "21000000"', '"max": "5."')).toEqual(['invalid_max_supply']);
     expect(flawsWith('"max": "21000000"', '"max": "18446744073709551615"')).toEqual([]);
     expect(flawsWith('"max": "21000000"', '"max": "18446744073709551616"')).toEqual(['invalid_max_supply']);
+    expect(flawsWith('"max": "21000000"', `"max": "${'9'.repeat(50)}"`)).toEqual(['invalid_max_supply']);
+    expect(flawsWith('"lim": "1000"', '"lim": "18446744073709551616"')).toEqual(['invalid_limit']);
     expect(flawsWith('"lim": "1000"', '"lim": "0"')).toEqual(['invalid_limit']);
     expect(flawsWith('"lim": "1000",', '')).toEqual([]);
 
@@ -224,5 +226,66 @@ describe('parser-protocols mapping contracts: BRC-20', () => {
     const ordi = readTransaction(ORDI_DEPLOY);
     const stats = await DigitalArtifactAnalyserService.analyseTransactions([ordi]);
     expect(stats.amounts.brc20Deploy).toBe(1);
+  });
+
+  it('BRC-11: half of a surrogate pair as an escape in any key or value is no BRC-20 (opi-core brc20.rs:56, serde_json read.rs)', async () => {
+    const meme = inscriptionOf(MEME_MINT);
+    const body = decode(meme.getDataRaw());
+    const tick = '"tick":"meme"';
+    const amt = '"amt":"1"';
+    expect(body).toContain(tick);
+    expect(body).toContain(amt);
+    const parse = (text: string) => parseBrc20Inscription(meme.contentType, encode(text), 783274);
+    const mint = { p: 'brc-20', op: 'mint', tick: 'meme', amt: '1' };
+
+    // The real meme mint with one part of its body changed; OPI's reader
+    // rejects each of these texts.
+    for (const invalid of [
+      body.replace(tick, String.raw`"tick":"\ud800a"`),
+      body.replace(tick, String.raw`"tick":"\udc00a"`),
+      body.replace(tick, String.raw`"tick":"\uDE00\uD83D"`),
+      body.replace(tick, String.raw`"tick":"\ud83d\ud83d\ude00"`),
+      body.replace(amt, String.raw`"amt":"1","x":"\\\ud800"`),
+      body.replace(amt, String.raw`"amt":"1","x":"\ud83d\\ude00"`),
+      body.replace(amt, String.raw`"amt":"1","x":[{"y":"\udfff"}]`),
+      body.replace(amt, String.raw`"amt":"1","\ud800":"x"`),
+      // JSON.parse drops the first value of a repeated key
+      body.replace(tick, String.raw`"tick":"\ud800a",${tick}`),
+    ]) {
+      expect(() => JSON.parse(invalid)).not.toThrow();
+      expect(parse(invalid)).toBeNull();
+    }
+
+    // A complete pair, the neighbours of the surrogate range and the text of
+    // an escaped backslash are valid for OPI.
+    expect(parse(body.replace(tick, String.raw`"tick":"\ud83d\ude00"`))).toEqual({ ...mint, tick: '😀' });
+    expect(parse(body.replace(tick, String.raw`"tick":"\uD83D\uDE00"`))).toEqual({ ...mint, tick: '😀' });
+    expect(parse(body.replace(amt, String.raw`"amt":"1","x":"\ud7ff\ue000"`))).toEqual({ ...mint, x: '\ud7ff\ue000' });
+    expect(parse(body.replace(amt, String.raw`"amt":"1","x":"\\ud800"`))).toEqual({ ...mint, x: String.raw`\ud800` });
+
+    // Through the analyser: neither the operation nor the BRC-20 flag.
+    const changed = { ...meme, getDataRaw: () => encode(body.replace(tick, String.raw`"tick":"\ud800a"`)) };
+    const { flags, brc20 } = await DigitalArtifactAnalyserService.analyse(changed, 783274);
+    expect(flags & (OrdpoolTransactionFlags.ordpool_brc20 | BRC20_OPS)).toBe(0n);
+    expect(brc20).toBeUndefined();
+  });
+
+  it('BRC-11: every ticker the parser returns is the same after encoding it as UTF-8 and back', () => {
+    const meme = inscriptionOf(MEME_MINT);
+    const body = decode(meme.getDataRaw());
+    const keepingBom = new TextDecoder('utf-8', { ignoreBOM: true });
+    let returned = 0;
+    for (let unit = 0; unit <= 0xffff; unit++) {
+      const escape = '\\u' + unit.toString(16).padStart(4, '0');
+      const parsed = parseBrc20Inscription(meme.contentType, encode(body.replace('"tick":"meme"', `"tick":"${escape}a"`)), 783274);
+      if (parsed) {
+        returned++;
+        if (keepingBom.decode(encode(parsed.tick)) !== parsed.tick) {
+          throw new Error(`the ticker ${escape}a does not survive UTF-8`);
+        }
+      }
+    }
+    // All of them except the 2,048 surrogates and \u0000
+    expect(returned).toBe(0x10000 - 0x800 - 1);
   });
 });

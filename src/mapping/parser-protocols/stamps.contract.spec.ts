@@ -18,6 +18,7 @@ import { POOR_SUFFIXES, stampClass } from '../../stamp/stamp-class';
 import { decodeCounterpartyIssuance } from '../../stamp/counterparty-issuance';
 import { FIRST_STRICT_HEIGHT, LAST_HEIGHT_WITH_FILLED_PADDING } from '../../stamp/stamp-description';
 import { stampFileType } from '../../stamp/stamp-file-type';
+import { isSrc20TickerCharacter } from '../../stamp/src20-ticker-characters';
 
 /**
  * Contract tests for section "Stamps and the SRC family" of
@@ -566,6 +567,34 @@ describe('stamps mapping contracts', () => {
       .toEqual(['application/json', 'json', 'A5906372801089403525', 'cursed', 56, 'cf60eb2a0d8adc9387fdd07f58163922']);
     // SRC-20 text that json.loads rejects (a raw tab in a string) is a text file
     expect(stampSummary(stampOf(CLASSIC_SRC20_RAW_TAB))?.slice(0, 4)).toEqual(['text/plain', 'plain', 'A17530031427905705555', 'cursed']);
+  });
+
+  it('SRC20-07: half of a surrogate pair is no ticker character, every ticker character is the same after UTF-8 and back', () => {
+    const flawsOf = (tick: string, more = '') => {
+      const mint = parseSrc20Content(`{"p":"src-20","op":"mint","tick":"${tick}","amt":"1"${more}}`);
+      return mint && getSrc20Flaws(mint);
+    };
+    for (let unit = 0xd800; unit <= 0xdfff; unit++) {
+      const flaws = flawsOf(`\\u${unit.toString(16)}a`);
+      if (flaws?.join() !== 'invalid_ticker') {
+        throw new Error(`U+${unit.toString(16)}: ${flaws}`);
+      }
+    }
+    expect(flawsOf(String.raw`\ud83d\ude00`)).toEqual([]);
+    // Python reads the half in any other field, and the reference ignores it there
+    expect(flawsOf('STEVE', String.raw`,"x":"\ud800"`)).toEqual([]);
+
+    let valid = 0;
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const character = String.fromCodePoint(codePoint);
+      if (isSrc20TickerCharacter(character)) {
+        valid++;
+        if (new TextDecoder().decode(new TextEncoder().encode(character)) !== character) {
+          throw new Error(`U+${codePoint.toString(16)} does not survive UTF-8`);
+        }
+      }
+    }
+    expect(valid).toBeGreaterThan(0);
   });
 
   it('SRC101-01: ops deploy, mint, transfer, renew, setrecord, compared ignoring case', () => {

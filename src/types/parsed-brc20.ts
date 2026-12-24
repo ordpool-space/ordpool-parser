@@ -1,3 +1,4 @@
+import { hasLoneSurrogateEscape } from '../lib/json-tokens';
 import { parseProtocolJson } from './parsed-protocol';
 
 export type BrC20Operation = 'deploy' | 'mint' | 'transfer';
@@ -69,9 +70,14 @@ const NUL_ESCAPE = '\\u0000';
 
 /**
  * Type guard: parses raw content string and returns typed BRC-20 object or null.
+ *
+ * Half of a surrogate pair as an escape, in any key or value, is no BRC-20:
+ * OPI reads the whole content with `serde_json::from_slice` (opi-core
+ * brc20.rs:56), which rejects it (serde_json read.rs, `parse_unicode_escape`).
  */
 export function parseBrc20Content(content: string): BrC20Parsed | null {
-  return parseProtocolJson<BrC20Parsed>(content, 'brc-20', BRC20_OPS);
+  const parsed = parseProtocolJson<BrC20Parsed>(content, 'brc-20', BRC20_OPS);
+  return parsed && !hasLoneSurrogateEscape(content) ? parsed : null;
 }
 
 /**
