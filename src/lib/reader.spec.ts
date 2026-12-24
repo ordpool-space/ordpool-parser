@@ -1,5 +1,6 @@
-import { readBytes, readPushdata } from "./reader";
+import { joinPushes, locatePush, readBytes, readPushdata } from "./reader";
 import { OP_0, OP_1NEGATE, OP_PUSHNUM_1, OP_PUSHNUM_16, OP_RESERVED, OP_PUSHDATA1, OP_PUSHDATA2, OP_PUSHDATA4 } from './op-codes';
+import { countArrays } from '../../testdata/test.helper';
 
 describe('readBytes', () => {
 
@@ -117,5 +118,69 @@ describe('readPushdata', () => {
     const [result4, pointer4] = readPushdata(raw, pointer3);
     expect(result4).toEqual(new Uint8Array([0x04, 0x05])); // 2 bytes via PUSHDATA1
     expect(pointer4).toBe(10);
+  });
+});
+
+describe('locatePush', () => {
+
+  it('finds the data behind each push opcode', () => {
+    expect(locatePush(new Uint8Array([0x00]), 0)).toEqual({ literal: -1, start: 1, next: 1 });
+    expect(locatePush(new Uint8Array([0xff, 0x02, 7, 8]), 1)).toEqual({ literal: -1, start: 2, next: 4 });
+    expect(locatePush(new Uint8Array([0x4c, 0x02, 7, 8]), 0)).toEqual({ literal: -1, start: 2, next: 4 });
+    expect(locatePush(new Uint8Array([0x4d, 0x02, 0x00, 7, 8]), 0)).toEqual({ literal: -1, start: 3, next: 5 });
+    expect(locatePush(new Uint8Array([0x4e, 0x02, 0x00, 0x00, 0x00, 7, 8]), 0)).toEqual({ literal: -1, start: 5, next: 7 });
+  });
+
+  it('reads both length bytes of OP_PUSHDATA2 as little endian', () => {
+    const script = new Uint8Array(3 + 0x0102);
+    script.set([0x4d, 0x02, 0x01]);
+    expect(locatePush(script, 0).next).toBe(3 + 0x0102);
+  });
+
+  it('returns the byte an opcode stands for', () => {
+    expect(locatePush(new Uint8Array([0x4f]), 0)).toEqual({ literal: 0x81, start: 1, next: 1 });
+    expect(locatePush(new Uint8Array([0x51]), 0)).toEqual({ literal: 1, start: 1, next: 1 });
+    expect(locatePush(new Uint8Array([0x60]), 0)).toEqual({ literal: 16, start: 1, next: 1 });
+  });
+
+  it('rejects a push that runs past the end, also inside its length bytes', () => {
+    const message = 'Push at position 0 runs past the end of the script';
+    expect(() => locatePush(new Uint8Array([0x02, 7]), 0)).toThrow(message);
+    expect(() => locatePush(new Uint8Array([0x4d, 0x00]), 0)).toThrow(message);
+    expect(() => locatePush(new Uint8Array([0x4e, 0x00, 0x00, 0x00, 0x80, 7]), 0)).toThrow(message);
+  });
+
+  it('rejects an opcode that pushes nothing', () => {
+    expect(() => locatePush(new Uint8Array([0x68]), 0)).toThrow('Invalid push opcode 104 at position 0');
+  });
+});
+
+describe('joinPushes', () => {
+
+  // every kind of push, then OP_ENDIF
+  const script = new Uint8Array([0xff, 0x02, 7, 8, 0x00, 0x4f, 0x51, 0x60, 0x4c, 0x01, 9, 0x4d, 0x01, 0x00, 10, 0x4e, 0x01, 0x00, 0x00, 0x00, 11, 0x68]);
+
+  it('joins the data of all pushes in their order', () => {
+    expect([...joinPushes(script, 1, script.length - 1)]).toEqual([7, 8, 0x81, 1, 16, 9, 10, 11]);
+  });
+
+  it('returns an array of its own, without unused space', () => {
+    const joined = joinPushes(script, 1, script.length - 1);
+    expect(joined.buffer.byteLength).toBe(8);
+  });
+
+  it.each([
+    ['pushes of one byte', [0x01, 0x42], 0x42],
+    ['OP_PUSHNUM_5', [0x55], 5],
+    ['OP_1NEGATE', [0x4f], 0x81],
+  ])('joins 5000 times %s in one array and its copy', (_name, push, byte) => {
+    const pushes = Uint8Array.from(new Array(5000).fill(push).flat());
+    let joined: Uint8Array = new Uint8Array();
+    expect(countArrays(() => { joined = joinPushes(pushes, 0, pushes.length); })).toBe(2);
+    expect(Array.from(joined)).toEqual(new Array(5000).fill(byte));
+  });
+
+  it('returns nothing where there is no push', () => {
+    expect(joinPushes(script, script.length - 1, script.length - 1).length).toBe(0);
   });
 });

@@ -76,3 +76,25 @@ export function cpuMs(run: () => void): number {
   const { user, system } = process.cpuUsage(start);
   return (user + system) / 1000;
 }
+
+/** Counts every Uint8Array that a call creates, views on another array included. */
+export function countArrays(run: () => void): number {
+  const original = globalThis.Uint8Array;
+  let created = 0;
+  const subarray = jest.spyOn(original.prototype, 'subarray');
+  const slice = jest.spyOn(original.prototype, 'slice');
+  globalThis.Uint8Array = new Proxy(original, {
+    construct(target, args, newTarget) {
+      created++;
+      return Reflect.construct(target, args, newTarget);
+    }
+  });
+  try {
+    run();
+    return created + subarray.mock.calls.length + slice.mock.calls.length;
+  } finally {
+    globalThis.Uint8Array = original;
+    subarray.mockRestore();
+    slice.mockRestore();
+  }
+}

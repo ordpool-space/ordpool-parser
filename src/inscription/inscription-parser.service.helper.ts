@@ -2,7 +2,7 @@ import { INVALID_COMPRESSED_DATA_MESSAGE, MAX_DECOMPRESSED_SIZE, MAX_DECOMPRESSE
 import { bytesToStrictUnicodeString, hexToBytes, isStringInArrayOfStrings, littleEndianBytesToBigInt, littleEndianBytesToNumber } from "../lib/conversions";
 import { bytesToHex } from "../lib/conversions";
 import { OP_ENDIF, OP_FALSE, OP_IF, OP_PUSHBYTES_3, OP_PUSHDATA1, OP_PUSHDATA2, OP_PUSHDATA4 } from "../lib/op-codes";
-import { readInstruction } from "../lib/reader";
+import { isPushOpcode, locatePush } from "../lib/reader";
 
 
 /**
@@ -156,31 +156,30 @@ export function findEnvelopeMarks(raw: Uint8Array): InscriptionMark[] {
 
   while (pointer < raw.length) {
 
-    const envelopeStart = pointer;
-    const opFalse = readInstruction(raw, pointer);
-    pointer = opFalse.next;
-
     // an envelope starts with an empty push (OP_FALSE), in any push encoding
-    if (!opFalse.data || opFalse.data.length !== 0) {
+    const envelopeStart = pointer;
+    if (!isPushOpcode(raw[pointer])) {
+      pointer++;
+      continue;
+    }
+    const opFalse = locatePush(raw, pointer);
+    pointer = opFalse.next;
+    if (opFalse.literal !== -1 || opFalse.start !== opFalse.next) {
       continue;
     }
 
     // OP_IF, only consumed when it matches
-    if (pointer >= raw.length) {
-      break;
-    }
-    const opIf = readInstruction(raw, pointer);
-    if (opIf.data || opIf.opcode !== OP_IF) {
+    if (raw[pointer] !== OP_IF) {
       continue;
     }
-    pointer = opIf.next;
+    pointer++;
 
     // the protocol identifier "ord", only consumed when it matches
-    if (pointer >= raw.length) {
-      break;
+    if (!isPushOpcode(raw[pointer])) {
+      continue;
     }
-    const protocolId = readInstruction(raw, pointer);
-    if (!protocolId.data || !bytesEqual(protocolId.data, PROTOCOL_ID)) {
+    const protocolId = locatePush(raw, pointer);
+    if (!bytesEqual(raw.subarray(protocolId.start, protocolId.next), PROTOCOL_ID)) {
       continue;
     }
     pointer = protocolId.next;
@@ -189,20 +188,11 @@ export function findEnvelopeMarks(raw: Uint8Array): InscriptionMark[] {
 
     // the payload: data pushes until OP_ENDIF. Any other opcode, or the end of
     // the script, aborts this envelope.
-    let envelopeEnd = -1;
-    while (pointer < raw.length) {
-      const instruction = readInstruction(raw, pointer);
-      const instructionStart = pointer;
-      pointer = instruction.next;
-
-      if (instruction.data) {
-        continue;
-      }
-      if (instruction.opcode === OP_ENDIF) {
-        envelopeEnd = instructionStart;
-      }
-      break;
+    while (pointer < raw.length && isPushOpcode(raw[pointer])) {
+      pointer = locatePush(raw, pointer).next;
     }
+    const envelopeEnd = raw[pointer] === OP_ENDIF ? pointer : -1;
+    pointer++;
 
     if (envelopeEnd !== -1) {
       marks.push({ envelopeStart, contentStart, markSize: contentStart - envelopeStart, envelopeEnd });

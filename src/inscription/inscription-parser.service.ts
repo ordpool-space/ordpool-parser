@@ -8,8 +8,8 @@ import {
   hexToBytes,
   littleEndianBytesToNumber,
 } from '../lib/conversions';
-import { OP_0, OP_ENDIF } from '../lib/op-codes';
-import { readPushdata } from '../lib/reader';
+import { OP_ENDIF } from '../lib/op-codes';
+import { joinPushes, readPushdata } from '../lib/reader';
 import { assertEsploraShape, someVinWitness } from '../lib/transaction-shape';
 import { DigitalArtifactType } from '../types/digital-artifact';
 import { ParsedInscription } from '../types/parsed-inscription';
@@ -206,7 +206,6 @@ export class InscriptionParserService {
 
       let fields: { tag: number; tagBytes: Uint8Array; value: Uint8Array }[];
       let newPointer: number;
-      let slice: Uint8Array;
       let hasBody: boolean;
 
       // Store the starting pointer (this is where the fields start)
@@ -216,18 +215,12 @@ export class InscriptionParserService {
       // beginning of the body (or at the OP_ENDIF if there is no body)
       [fields, newPointer, hasBody] = InscriptionParserService.extractFields(raw, initialPointer);
 
-      // Collect body data until OP_ENDIF
-      const data: Uint8Array[] = [];
-      while (newPointer < raw.length && raw[newPointer] !== OP_ENDIF) {
-        [slice, newPointer] = readPushdata(raw, newPointer);
-        data.push(slice);
-      }
+      // The body is everything up to the OP_ENDIF
+      const combinedData = joinPushes(raw, newPointer, mark.envelopeEnd);
 
       // From the OP_FALSE that opens the envelope to the OP_ENDIF that closes
       // it, both included
       const envelopeSize = mark.envelopeEnd - mark.envelopeStart + 1;
-
-      let combinedData = concatUint8Arrays(data);
 
       const contentTypeRaw = getKnownFieldValue(fields, knownFields.content_type);
       let contentType: string | undefined = undefined;
