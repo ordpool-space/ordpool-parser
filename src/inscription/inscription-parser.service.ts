@@ -1,4 +1,5 @@
 import { CBOR } from '../lib/cbor';
+import { hasReservedKeyInValue } from '../lib/reserved-keys';
 import {
   binaryStringToBase64,
   bytesToBinaryString,
@@ -324,7 +325,8 @@ export class InscriptionParserService {
               : concatUint8Arrays(metadataChunks);
             // strictUtf8: ord decodes metadata with ciborium into a Rust String, so
             // invalid UTF-8 fails the whole decode and `.ok()` leaves NO metadata.
-            return CBOR.decodeFirst(raw, undefined, undefined, true);
+            const metadata: unknown = CBOR.decodeFirst(raw, undefined, undefined, true);
+            return hasReservedKeyInValue(metadata) ? undefined : metadata;
           } catch {
             return undefined;
           }

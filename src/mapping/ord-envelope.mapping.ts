@@ -13,4 +13,5 @@ export const ORD_ENVELOPE_MAPPING: readonly MappingRow[] = [
   { id: 'PRP-08', value: 'definite map', status: 'deliberate', ref: 'D-01', test: 'src/mapping/ord-envelope.contract.spec.ts' },
   { id: 'PRP-09', value: 'bool, i64, null, string', status: 'deliberate', ref: 'D-01', test: 'src/mapping/ord-envelope.contract.spec.ts' },
   { id: 'PRP-12', value: 'last wins', status: 'deliberate', ref: 'D-01', test: 'src/mapping/ord-envelope.contract.spec.ts' },
+  { id: 'KEY-01', value: 'no reserved key', status: 'deliberate', ref: '-', test: 'src/mapping/ord-envelope.contract.spec.ts' },
 ];

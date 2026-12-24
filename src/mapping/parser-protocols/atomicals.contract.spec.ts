@@ -1,4 +1,4 @@
-import { readTransaction } from '../../../testdata/test.helper';
+import { readTransaction, renameKey } from '../../../testdata/test.helper';
 import { ATOMICALS_ACTIVATION_HEIGHT, AtomicalParserService } from '../../atomical/atomical-parser.service';
 import { extractAtomicalEnvelope } from '../../atomical/atomical-parser.service.helper';
 import { DigitalArtifactAnalyserService } from '../../digital-artifact-analyser.service';
@@ -149,5 +149,19 @@ describe('parser-protocols mapping contracts: Atomicals', () => {
     const dft = readTransaction(DFT_TXID);
     const tx = { ...dft, vin: [cat21.vin[0], dft.vin[0]] };
     expect(AtomicalParserService.parse(tx)?.operation).toBe('dft');
+  });
+
+  it('ATOM-11: SYNTHETIC INPUT, a payload with a reserved key is skipped like one that is no dict', async () => {
+    // SYNTHETIC INPUT: no transaction with a reserved key is known, so real data is changed here.
+    const dft = readTransaction(DFT_TXID);
+    expect(AtomicalParserService.parse(dft)?.getArgs()?.['max_mints']).toBe(21000);
+    // The real payload with the key `max_mints` renamed, both names have 9 characters
+    const renamed = txWithScript(renameKey(revealScript(DFT_TXID), 'max_mints', '__proto__'));
+    expect(AtomicalParserService.parse(renamed)).toBeNull();
+    const flags = await DigitalArtifactAnalyserService.analyseTransaction(renamed, 0n);
+    expect(flags & OrdpoolTransactionFlags.ordpool_atomical).toBe(0n);
+    // On its own `prototype` is a key like any other
+    const harmless = txWithScript(renameKey(revealScript(DFT_TXID), 'max_mints', 'prototype'));
+    expect(AtomicalParserService.parse(harmless)?.getArgs()?.['prototype']).toBe(21000);
   });
 });

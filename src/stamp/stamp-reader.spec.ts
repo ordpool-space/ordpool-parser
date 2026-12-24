@@ -98,6 +98,30 @@ describe('readStamp with a stamp issuance', () => {
   });
 });
 
+/** No real transaction with a reserved key is known, src/lib/reserved-keys.spec.ts names the search. */
+describe('SYNTHETIC INPUT: readStamp with a reserved JSON key', () => {
+
+  const withKey = (json: string) => json.replace('{', '{"x":{"__proto__":1},');
+
+  it('reads no token text', () => {
+    for (const protocol of ['src-20', 'src-721', 'src-101']) {
+      const json = `{"p":"${protocol}"}`;
+      expect(read(['6a', ...witnessOutputs(`stamp:${json}`)])).toEqual({ kind: protocol, text: json });
+      expect(read(['6a', ...witnessOutputs(`stamp:${withKey(json)}`)])).toBeNull();
+      expect(read(multisigOutputs(`stamp:${withKey(json)}`))).toBeNull();
+    }
+  });
+
+  it('reads no token from an issuance, and any other JSON as the file it is', () => {
+    const file = (json: string) => read(witnessOutputs(json), { issuance: issuance(1n) });
+    expect(file(withKey(SRC721))).toBeNull();
+    expect(file(withKey(SRC20))).toBeNull();
+    expect(file(withKey('{"p":"src-101","y":NaN}'))).toBeNull();
+    const other = withKey('{"a":1}');
+    expect(file(other)).toEqual({ kind: 'stamp', mimeType: 'application/json', suffix: 'json', class: 'cursed', file: ascii(other) });
+  });
+});
+
 describe('isSrc20TickerCharacter', () => {
 
   it('takes exactly one character', () => {

@@ -1,4 +1,5 @@
 import { isJsonWhitespace } from '../lib/json-tokens';
+import { hasReservedKeyInJson } from '../lib/reserved-keys';
 
 /**
  * Parses raw JSON content for any stamps-family / inscription-family protocol
@@ -20,6 +21,8 @@ import { isJsonWhitespace } from '../lib/json-tokens';
  *
  * Only the white space JSON allows may surround the object. A byte order mark
  * or a no-break space makes it invalid JSON, for the references as well.
+ *
+ * Content with a reserved key is of no protocol, see `hasReservedKeyInJson`.
  */
 export function parseProtocolJson<T>(
   content: string,
@@ -43,14 +46,14 @@ export function parseProtocolJson<T>(
         return null;
       }
       const op = typeof parsed.op === 'string' ? parsed.op.toLowerCase() : undefined;
-      return op !== undefined && allowedOps.includes(op) ? { ...parsed, op } as T : null;
+      return op !== undefined && allowedOps.includes(op) && !hasReservedKeyInJson(content) ? { ...parsed, op } as T : null;
     }
 
     if (parsed?.p !== protocolId) {
       return null;
     }
 
-    if (allowedOps.includes(parsed.op)) {
+    if (allowedOps.includes(parsed.op) && !hasReservedKeyInJson(content)) {
       return parsed as T;
     }
 

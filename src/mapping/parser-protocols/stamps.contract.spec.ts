@@ -599,6 +599,26 @@ describe('stamps mapping contracts', () => {
     expect(valid).toBeGreaterThan(0);
   });
 
+  it('SRC20-09: SYNTHETIC INPUT, SRC-20, SRC-721 and SRC-101 text with a reserved key is no token', () => {
+    // SYNTHETIC INPUT: no transaction with a reserved key is known, so real data is changed here.
+    const texts: [string, (text: string) => unknown][] = [
+      [contentOf(SRC20_OLGA) ?? '', parseSrc20Content],
+      [contentOf(CP_OLGA_SRC721) ?? '', parseSrc721Content],
+      [contentOf(SRC101_MINT) ?? '', parseSrc101Content],
+    ];
+    for (const [text, parse] of texts) {
+      // The real text with one more field in front
+      const withField = (field: string) => text.replace('{', `{${field},`);
+      expect(parse(withField('"x":{"$serde_json::private::Number":"a"}'))).toBeNull();
+      expect(parse(withField('"$serde_json::private::RawValue":"1"'))).toBeNull();
+      expect(parse(withField('"__proto__":{"op":"deploy"}'))).toBeNull();
+      expect(parse(withField('"__PROTO__":{"op":"deploy"}'))).toBeNull();
+      expect(parse(withField('"constructor":{"prototype":{"op":"deploy"}}'))).toBeNull();
+      expect(parse(withField('"x":"$serde_json::private::Number"')))
+        .toEqual({ ...parse(text) as object, x: '$serde_json::private::Number' });
+    }
+  });
+
   it('SRC20-08: a ticker with characters below U+0100 only is read as UTF-8 bytes, before its length and characters are checked', async () => {
     const mintOf = (tick: string) => {
       const mint = parseSrc20Content(`{"p":"src-20","op":"mint","tick":"${tick}","amt":"1"}`);

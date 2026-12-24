@@ -1,4 +1,5 @@
 import { bytesToUnicodeString } from '../lib/conversions';
+import { hasReservedKeyInJson } from '../lib/reserved-keys';
 import { StampClass, isNumericAsset, stampClass } from './stamp-class';
 import { announcesStamp, stampBase64, stampDescription } from './stamp-description';
 import { stampFileType } from './stamp-file-type';
@@ -79,7 +80,7 @@ function readTokenText(input: StampInput, outputs: StampOutputs): StampReading |
   const text = bytesToUnicodeString(payload);
   const protocol = tokenProtocol(parseJson(text)?.value);
   const token = protocol === undefined ? undefined : TOKEN_START_HEIGHTS.get(protocol);
-  return token && height >= token.height ? { kind: token.kind, text } : null;
+  return token && height >= token.height && !hasReservedKeyInJson(text) ? { kind: token.kind, text } : null;
 }
 
 /** Witness data has precedence, even when it is not valid. */
@@ -183,13 +184,17 @@ function readJsonFile(file: Uint8Array, text: string, context: IssuanceContext):
     return null;
   }
   const protocolName = typeof protocol === 'string' ? protocol.toUpperCase() : '';
+  const isToken = TOKEN_PROTOCOLS.includes(protocolName);
+  if (isToken && hasReservedKeyInJson(text)) {
+    return null;
+  }
   if (protocolName === 'SRC-20' && isSrc20Issuance(context)) {
     return { kind: 'src-20', text: bytesToUnicodeString(file) };
   }
   if (protocolName === 'SRC-721' && isSrc721Issuance(context)) {
     return readSrc721(file, context);
   }
-  return makeStamp(context, file, 'application/json', 'json', TOKEN_PROTOCOLS.includes(protocolName));
+  return makeStamp(context, file, 'application/json', 'json', isToken);
 }
 
 /** The value of `p` or `P`, whichever comes last in the object. */

@@ -1,5 +1,6 @@
 import { CBOR } from '../lib/cbor';
 import { bytesToBase64, bytesToDataUri, bytesToUnicodeString } from '../lib/conversions';
+import { hasReservedKeyInValue } from '../lib/reserved-keys';
 import { assertEsploraShape, someVinWitness } from '../lib/transaction-shape';
 import { DigitalArtifactType } from "../types/digital-artifact";
 import { AtomicalFile, ParsedAtomical } from "../types/parsed-atomical";
@@ -44,7 +45,8 @@ export const ATOMICALS_ACTIVATION_HEIGHT = 808_080;
 
 /**
  * Decodes an atomical payload. The envelope MUST decode to a CBOR map;
- * anything else (array, primitive, raw bytes, invalid CBOR) yields null.
+ * anything else (array, primitive, raw bytes, invalid CBOR) yields null,
+ * and so does a map with a reserved key.
  *
  * strictUtf8: atomicals-electrumx decodes with cbor2, which raises
  * CBORDecodeError on invalid UTF-8; its caller catches with a bare
@@ -53,7 +55,7 @@ export const ATOMICALS_ACTIVATION_HEIGHT = 808_080;
 function decodeAtomicalPayload(payload: Uint8Array, onError?: OnParseError): Record<string, unknown> | null {
   try {
     const raw: unknown = CBOR.decodeFirst(payload, undefined, undefined, true);
-    if (raw && typeof raw === 'object' && !Array.isArray(raw) && !ArrayBuffer.isView(raw)) {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && !ArrayBuffer.isView(raw) && !hasReservedKeyInValue(raw)) {
       return raw as Record<string, unknown>;
     }
     return null;

@@ -60,6 +60,6 @@ describe('CBOR map keys', () => {
       return AtomicalParserService.parse(transaction);
     };
     expect(parse('a1' + text('args') + args)?.getArgs()).toEqual({ request_ticker: 'abc' });
-    expect(parse('a1' + PROTO + 'a1' + text('args') + args)?.getArgs()).toBeNull();
+    expect(parse('a1' + PROTO + 'a1' + text('args') + args)).toBeNull();
   });
 });

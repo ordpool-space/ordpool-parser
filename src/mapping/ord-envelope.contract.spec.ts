@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import { readTransaction } from '../../testdata/test.helper';
+import { readTransaction, renameKey, utf8Hex } from '../../testdata/test.helper';
 import { InscriptionParserService } from '../inscription/inscription-parser.service';
 import { getPreviewKind, InscriptionPreviewService, PreviewKind, rendersDirectly } from '../inscription/inscription-preview.service';
 import { parseProperties } from '../inscription/inscription-parser.service.properties.helper';
@@ -206,5 +206,34 @@ describe('ord-envelope mapping contracts', () => {
       // a2 01 a1 00 61 61 01 a1 00 61 62 = {1: {0: "a"}, 1: {0: "b"}}
       expect(await props('a201a100616101a1006162')).toBe(undefined);
     });
+  });
+
+  it('KEY-01: SYNTHETIC INPUT, metadata and properties with a reserved key are not read, the inscription stays', async () => {
+    // SYNTHETIC INPUT: no transaction with a reserved key is known, so real data is changed here.
+    const tx = readTransaction('8993278dc19d87c3f965343a08a148cb05c940a2b802e8386e0098d6690fe5a5');
+    const [original] = InscriptionParserService.parse(tx);
+    // The real metadata with the key `createdOn` renamed, all names have 9 characters
+    const withKey = (key: string) => {
+      const [vin, ...rest] = tx.vin;
+      const witness = (vin.witness ?? []).map(element => element.includes(utf8Hex('createdOn')) ? renameKey(element, 'createdOn', key) : element);
+      return InscriptionParserService.parse({ ...tx, vin: [{ ...vin, witness }, ...rest] });
+    };
+    const [inscription, ...others] = withKey('__proto__');
+    expect(others).toEqual([]);
+    expect(inscription.inscriptionId).toBe(original.inscriptionId);
+    expect(inscription.getDataRaw()).toEqual(original.getDataRaw());
+    expect(inscription.getMetadata()).toBe(undefined);
+
+    const { createdOn, ...metadata } = original.getMetadata() as Record<string, unknown>;
+    expect(withKey('prototype')[0].getMetadata()).toEqual({ ...metadata, prototype: createdOn });
+
+    // {1: {1: {<key>: true}}}, a trait
+    const trait = (key: string) => parseProperties([{ tag: 17, value: hexToBytes('a101a101a169' + utf8Hex(key) + 'f5') }]);
+    expect(await trait('__proto__')).toBe(undefined);
+    // {[[...1...]]: 1}, a key of nested arrays
+    for (const levels of [10, 3_000, 4_000, 5_000, 6_000, 7_000, 100_000]) {
+      expect(await parseProperties([{ tag: 17, value: hexToBytes('a1' + '81'.repeat(levels) + '0101') }])).toBe(undefined);
+    }
+    expect(await trait('prototype')).toEqual({ gallery: [], traits: [['prototype', true]] });
   });
 });

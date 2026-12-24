@@ -289,6 +289,41 @@ describe('parser-protocols mapping contracts: BRC-20', () => {
     expect(returned).toBe(0x10000 - 0x800 - 1);
   });
 
+  it('BRC-14: SYNTHETIC INPUT, a reserved key makes the content no BRC-20 (serde_json number.rs, raw.rs: `TOKEN`)', async () => {
+    const meme = inscriptionOf(MEME_MINT);
+    const body = decode(meme.getDataRaw());
+    // SYNTHETIC INPUT: no transaction with a reserved key is known, so real data is changed here.
+    // The real meme mint with one more field in front of its amount
+    const mintWith = (field: string) => body.replace('"amt":"1"', `${field},"amt":"1"`);
+    const parse = (text: string) => parseBrc20Inscription(meme.contentType, encode(text), 783274);
+
+    for (const field of [
+      '"x":{"$serde_json::private::Number":"a"}', // serde_json fails on these three
+      '"x":{"$serde_json::private::Number":"a"},"x":1',
+      String.raw`"x":{"\u0024serde_json::private::Number":1}`,
+      '"x":{"$serde_json::private::Number":"1"}', // and reads these
+      '"x":{"y":1,"$serde_json::private::Number":"a"}',
+      '"$serde_json::private::RawValue":"1"',
+      '"__proto__":{"op":"deploy"}',
+      '"x":[{"__proto__":null}]',
+      '"constructor":{"prototype":{"op":"deploy"}}',
+    ]) {
+      const text = mintWith(field);
+      expect(() => JSON.parse(text)).not.toThrow();
+      expect(parse(text)).toBeNull();
+      const changed = { ...meme, getDataRaw: () => encode(text) };
+      const { flags, brc20 } = await DigitalArtifactAnalyserService.analyse(changed, 783274);
+      expect(flags & (OrdpoolTransactionFlags.ordpool_brc20 | BRC20_OPS)).toBe(0n);
+      expect(flags & OrdpoolTransactionFlags.ordpool_inscription).toBe(OrdpoolTransactionFlags.ordpool_inscription);
+      expect(brc20).toBeUndefined();
+    }
+
+    expect(parse(mintWith('"prototype":"1","constructor":"2"')))
+      .toEqual({ p: 'brc-20', op: 'mint', tick: 'meme', amt: '1', prototype: '1', constructor: '2' });
+    expect(parse(mintWith('"x":"$serde_json::private::Number"')))
+      .toEqual({ p: 'brc-20', op: 'mint', tick: 'meme', amt: '1', x: '$serde_json::private::Number' });
+  });
+
   describe('values serde_json does not read', () => {
     const meme = inscriptionOf(MEME_MINT);
     const body = decode(meme.getDataRaw());

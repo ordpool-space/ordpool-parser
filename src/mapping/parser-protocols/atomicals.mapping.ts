@@ -11,4 +11,5 @@ export const ATOMICALS_MAPPING: readonly MappingRow[] = [
   { id: 'ATOM-06', value: '808080', status: 'match', ref: 'B-54', test: 'src/mapping/parser-protocols/atomicals.contract.spec.ts' },
   { id: 'ATOM-09', value: 'OP_RETURN payment markers', status: 'deliberate', ref: 'D-28', test: 'src/mapping/parser-protocols/atomicals.contract.spec.ts' },
   { id: 'ATOM-10', value: 'input 0', status: 'deliberate', ref: 'D-28', test: 'src/mapping/parser-protocols/atomicals.contract.spec.ts' },
+  { id: 'ATOM-11', value: 'no reserved key', status: 'deliberate', ref: 'B-54', test: 'src/mapping/parser-protocols/atomicals.contract.spec.ts' },
 ];

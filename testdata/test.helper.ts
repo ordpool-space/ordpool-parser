@@ -98,3 +98,17 @@ export function countArrays(run: () => void): number {
     slice.mockRestore();
   }
 }
+
+/** The UTF-8 bytes of a text as hex. */
+export function utf8Hex(text: string): string {
+  return Buffer.from(text, 'utf8').toString('hex');
+}
+
+/** Renames the one occurrence of a key in a script, to a name of the same length. */
+export function renameKey(scriptHex: string, from: string, to: string): string {
+  const parts = scriptHex.split(utf8Hex(from));
+  if (parts.length !== 2 || from.length !== to.length) {
+    throw new Error(`cannot rename ${from} to ${to}`);
+  }
+  return parts.join(utf8Hex(to));
+}

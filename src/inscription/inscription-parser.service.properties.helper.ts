@@ -1,5 +1,6 @@
 import { CBOR } from '../lib/cbor';
 import { bytesToHex, bytesToUnicodeString, concatUint8Arrays } from '../lib/conversions';
+import { hasReservedKeyInValue } from '../lib/reserved-keys';
 import { GalleryItem, InscriptionProperties } from '../types/parsed-inscription';
 import {
   extractInscriptionId,
@@ -147,7 +148,7 @@ export async function parseProperties(fields: { tag: number; value: Uint8Array }
   }
 
   try {
-    return decodeProperties(decoded);
+    return hasReservedKeyInValue(decoded) ? undefined : decodeProperties(decoded);
   } catch {
     // minicbor would have failed; ord's unwrap_or_default() shows nothing
     return undefined;

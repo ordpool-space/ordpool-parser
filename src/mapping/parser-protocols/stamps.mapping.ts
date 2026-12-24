@@ -36,6 +36,7 @@ export const STAMPS_MAPPING: readonly MappingRow[] = [
   { id: 'SRC20-06', value: 'key burn, A asset, quantity 0, below 796000', status: 'match', ref: 'B-41', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'SRC20-07', value: 'no half of a surrogate pair in tick', status: 'match', ref: 'B-52', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'SRC20-08', value: 'tick below U+0100 read as UTF-8 bytes', status: 'match', ref: 'B-52', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
+  { id: 'SRC20-09', value: 'no reserved key', status: 'deliberate', ref: 'B-52', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'SRC101-01', value: 'deploy, mint, transfer, renew, setrecord ignoring case', status: 'match', ref: 'B-52', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'SRC101-02', value: 'exact key sets, mint 872200', status: 'match', ref: 'B-52', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
   { id: 'SRC721-01', value: '792370, op ignoring case', status: 'match', ref: 'B-52', test: 'src/mapping/parser-protocols/stamps.contract.spec.ts' },
