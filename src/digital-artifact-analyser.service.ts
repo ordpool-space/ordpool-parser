@@ -1,12 +1,13 @@
 import { hasAlkanesProtostone, isAlkanesActive } from './alkanes/alkanes-parser.service.helper';
 import { AtomicalParserService } from './atomical/atomical-parser.service';
 import { Cat21ParserService } from './cat21/cat21-parser.service';
-import { convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, constructCat21Mint, oneSpelling, parseJsonObject } from './digital-artifact-analyser.service.helper';
+import { convertToActivities, contructRuneEtchAttempt, isFlagSetOnTransaction, constructCat21Mint, inspectedSize, oneSpelling, parseJsonObject, yieldWhenBusy } from './digital-artifact-analyser.service.helper';
 import { DigitalArtifactsParserService } from './digital-artifacts-parser.service';
 import { InscriptionParserService } from './inscription/inscription-parser.service';
 import { LabitbuParserService } from './labitbu/labitbu-parser.service';
 import { RuneParserService } from './rune/rune-parser.service';
 import { isUncommonGoodsMint } from './rune/rune-parser.service.helper';
+import { bytesToUnicodeString } from './lib/conversions';
 import { DigitalArtifact, DigitalArtifactType } from './types/digital-artifact';
 import { ParsedAtomical } from './types/parsed-atomical';
 import { ParsedCounterparty } from './types/parsed-counterparty';
@@ -27,7 +28,7 @@ import { OrdpoolTransactionFlags } from './types/ordpool-transaction-flags';
 import { ParsedCat21 } from './types/parsed-cat21';
 import { ParsedInscription } from './types/parsed-inscription';
 import { ParsedStamp } from './types/parsed-stamp';
-import { isImageContentType } from './inscription/inscription-parser.service.helper';
+import { getDecodedContent, isImageContentType } from './inscription/inscription-parser.service.helper';
 import { ParsedRunestone } from './types/parsed-runestone';
 import { BrC20Parsed, getBrc20Flaws, parseBrc20Inscription } from './types/parsed-brc20';
 import { getSrc20Flaws, ParsedSrc20, parseSrc20Content, Src20Parsed } from './types/parsed-src20';
@@ -803,24 +804,24 @@ export class DigitalArtifactAnalyserService {
           contentType?.startsWith('application/json')
         ) {
 
-          // getContent() decompresses brotli/gzip-encoded bodies. It never throws --
-          // see brotliDecodeUint8Array / gzipDecode: corrupt or mis-labeled streams
-          // return INVALID_COMPRESSED_DATA_MESSAGE as UTF-8 bytes. ord avoids the
-          // problem by never decompressing on its own (raw bytes only, brotli-bomb
-          // safe); we have to decompress because we read the content here. On
-          // malformed input the sentinel string won't match parseJsonObject, so
-          // no false-positive sub-flags fire. BRC-20 reads the raw body instead.
-          const inscriptionContent = await inscription.getContent();
-
-          // _json fires whenever the body parses as a JSON object. It coexists
-          // with _text when the contentType is text/plain (BRC-20 etc.).
-          if (parseJsonObject(inscriptionContent)) {
+          // _json fires whenever the body, decoded as its content encoding says,
+          // parses as a JSON object. It coexists with _text when the contentType
+          // is text/plain (BRC-20 etc.). A body that cannot be decoded, or is
+          // larger than inspectedSize() allows, comes back as a message that is
+          // no JSON. BRC-20 reads the raw body instead.
+          const body = inscription.getDataRaw();
+          const encoding = inscription.getContentEncoding?.();
+          if (encoding) {
+            await yieldWhenBusy();
+          }
+          const decoded = await getDecodedContent(encoding, body, inspectedSize(body.length));
+          if (parseJsonObject(bytesToUnicodeString(decoded))) {
             flags |= OrdpoolTransactionFlags.ordpool_inscription_json;
           }
 
           // BRC-20 as OPI decides it: exact content type, RAW body (never
           // decompressed), no `\u0000`, from height 779832 (parseBrc20Inscription).
-          brc20 = parseBrc20Inscription(contentType, inscription.getDataRaw(), blockHeight) ?? undefined;
+          brc20 = parseBrc20Inscription(contentType, body, blockHeight) ?? undefined;
           if (brc20) {
 
             flags |= OrdpoolTransactionFlags.ordpool_brc20;

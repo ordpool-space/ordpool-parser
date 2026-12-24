@@ -592,6 +592,10 @@ function readNextMetablockHeader(s: State): void {
     return;
   }
   s.expectedTotalSize += s.metaBlockLength;
+  // Ordpool: a metablock declares its size, so no buffer is created for one beyond the limit
+  if (s.expectedTotalSize > s.maxOutputSize) {
+    throw new Error(MAX_DECOMPRESSED_SIZE_MESSAGE);
+  }
   if (s.expectedTotalSize > 1 << 30) {
     s.expectedTotalSize = 1 << 30;
   }
@@ -1622,6 +1626,7 @@ class State {
   maxRingBufferSize = 0;
   ringBufferSize = 0;
   expectedTotalSize = 0;
+  maxOutputSize = 0;
   outputOffset = 0;
   outputLength = 0;
   outputUsed = 0;
@@ -1772,10 +1777,13 @@ export const INVALID_COMPRESSED_DATA_MESSAGE = 'Error: invalid compressed data';
 
 /**
  * Decodes brotli stream.
+ *
+ * @param maxSize - Throws MAX_DECOMPRESSED_SIZE_MESSAGE for a stream with more output bytes.
  */
 export function brotliDecode(
-    bytes: Int8Array, options?: BrotliDecodeOptions): Int8Array {
+    bytes: Int8Array, options?: BrotliDecodeOptions, maxSize: number = MAX_DECOMPRESSED_SIZE): Int8Array {
   const s = new State();
+  s.maxOutputSize = maxSize;
   s.input = new InputStream(bytes);
   initState(s);
   if (options) {
@@ -1795,7 +1803,7 @@ export function brotliDecode(
     totalOutput += s.outputUsed;
 
     // hacked by Johannes
-    if (totalOutput > MAX_DECOMPRESSED_SIZE) {
+    if (totalOutput > maxSize) {
       throw new Error(MAX_DECOMPRESSED_SIZE_MESSAGE);
     }
 

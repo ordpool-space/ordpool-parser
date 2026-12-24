@@ -308,17 +308,25 @@ export function readContentEncoding(raw: Uint8Array): string | undefined {
   return /[\x00-\x08\x0a-\x1f\x7f]/.test(text) ? undefined : text;
 }
 
-export async function getDecodedContent(contentEncoding: string | undefined, combinedData: Uint8Array): Promise<Uint8Array> {
+/**
+ * The body behind its content encoding, or a message as bytes when it cannot
+ * be read: not decodable, of an unknown encoding or of more than `maxSize` bytes.
+ */
+export async function getDecodedContent(
+  contentEncoding: string | undefined,
+  combinedData: Uint8Array,
+  maxSize: number = MAX_DECOMPRESSED_SIZE,
+): Promise<Uint8Array> {
 
   if (!contentEncoding) {
     return combinedData;
   }
 
   if (contentEncoding === 'br') {
-    return brotliDecodeUint8Array(combinedData);
+    return brotliDecodeUint8Array(combinedData, maxSize);
   }
   if (contentEncoding === 'gzip') {
-    return await gzipDecode(combinedData);
+    return await gzipDecode(combinedData, maxSize);
   }
 
   return new TextEncoder().encode('Error: unknown content encoding!');
@@ -350,12 +358,12 @@ export async function getDecodedContent(contentEncoding: string | undefined, com
  * The Int8Array view is required by the inline brotli decoder; it shares the
  * underlying buffer with the input Uint8Array, no copy.
  */
-export function brotliDecodeUint8Array(bytes: Uint8Array): Uint8Array {
+export function brotliDecodeUint8Array(bytes: Uint8Array, maxSize: number = MAX_DECOMPRESSED_SIZE): Uint8Array {
 
   const int8View = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   try {
-    const decompressed = brotliDecode(int8View);
+    const decompressed = brotliDecode(int8View, undefined, maxSize);
     return new Uint8Array(decompressed.buffer, decompressed.byteOffset, decompressed.byteLength);
   } catch (error) {
     if (error instanceof Error && error.message === MAX_DECOMPRESSED_SIZE_MESSAGE) {
@@ -373,13 +381,13 @@ export function brotliDecodeUint8Array(bytes: Uint8Array): Uint8Array {
  *
  * Mirrors brotliDecodeUint8Array's behaviour. Decompression-bomb safety: a
  * malicious gzip payload that expands to gigabytes is aborted as soon as the
- * streamed output crosses MAX_DECOMPRESSED_SIZE -- we never allocate the full
+ * streamed output crosses `maxSize` -- we never allocate the full
  * pathological output.
  *
  * Throws only when DecompressionStream itself is unavailable (host
  * environment, not a data problem).
  */
-export async function gzipDecode(bytes: Uint8Array): Promise<Uint8Array> {
+export async function gzipDecode(bytes: Uint8Array, maxSize: number = MAX_DECOMPRESSED_SIZE): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error(
       'gzip decoding is not supported in this environment. For Node.js, upgrade to version 18 or higher.'
@@ -398,7 +406,7 @@ export async function gzipDecode(bytes: Uint8Array): Promise<Uint8Array> {
     writer.close().catch(() => { /* aborted on bomb cancel */ });
 
     // Read and concatenate the output bytes, aborting if the running total
-    // would exceed MAX_DECOMPRESSED_SIZE (decompression-bomb mitigation).
+    // would exceed `maxSize` (decompression-bomb mitigation).
     const reader = ds.readable.getReader();
     const chunks: Uint8Array[] = [];
     let totalSize = 0;
@@ -410,7 +418,7 @@ export async function gzipDecode(bytes: Uint8Array): Promise<Uint8Array> {
       if (value) {
         chunks.push(value);
         totalSize += value.byteLength;
-        if (totalSize > MAX_DECOMPRESSED_SIZE) {
+        if (totalSize > maxSize) {
           // Cancel the stream so the underlying DecompressionStream stops
           // pulling more input -- we don't want to keep decompressing a bomb.
           await reader.cancel();
