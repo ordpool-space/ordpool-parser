@@ -83,7 +83,12 @@ export interface ParsedInscription extends DigitalArtifact {
   getPointer: () => number | undefined;
 
   /**
-   * Get Parent inscription(s), from tag 3
+   * Get Parent inscription(s), from tag 3, as the inscription claims them
+   * (malformed ids are left out). The claim is not verified: anyone can write
+   * any inscription id into this field. ord accepts a parent only if that
+   * inscription is spent or created in the same reveal transaction, which
+   * needs an inscription index and cannot be decided here. Show a parent as
+   * confirmed only when ord lists it.
    * see provenance docs: https://docs.ordinals.com/inscriptions/provenance.html
    */
   getParents: () => string[];
