@@ -145,6 +145,7 @@ describe('contentMimeType (SYNTHETIC INPUT)', () => {
     ['XML declaration, then something else', latin1('<?xml version="1.1"?><cats/>'), 'text/xml'],
     ['SVG document type', latin1('<!DOCTYPE svg><svg viewBox="0 0 1 1"/>'), 'image/svg+xml'],
     ['a tab before the SVG, with a style element inside', latin1('\t<svg><style>rect{fill:red}</style></svg>'), 'text/html'],
+    ['HTML document type and text only', latin1('<!DOCTYPE html>meow'), 'text/html'],
     ['head and body', latin1('<head></head><body>meow</body>'), 'text/html'],
     ['an unlisted element, then a script', latin1('<main></main><script>meow()</script>'), 'text/html'],
     ['a meta element', latin1('<meta name="cat" content="21">'), 'text/html'],
