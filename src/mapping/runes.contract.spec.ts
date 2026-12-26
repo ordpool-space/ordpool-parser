@@ -136,6 +136,8 @@ describe('runes mapping contracts', () => {
   it('the script alone decides, not the output type (SYNTHETIC INPUT: the output script of a real runestone, replaced)', () => {
     // Bitcoin Core calls these scripts `nonstandard`, Esplora calls them `op_return`:
     // OP_RETURN OP_PUSHNUM_13 followed by a truncated OP_PUSHDATA1, by OP_VERIFY
+    // None of the 252,952 transactions with a runestone script in a sample of 236
+    // mainnet blocks (heights 767505 to 980655) has such a script.
     for (const scriptpubkey of ['6a5d4c', '6a5d69']) {
       for (const scriptpubkey_type of ['nonstandard', 'op_return']) {
         const tx = readTransaction('28baf9374797230174803b0c3f63fd39e22bb1972a25cc2af4e791ca8fc89dae');
