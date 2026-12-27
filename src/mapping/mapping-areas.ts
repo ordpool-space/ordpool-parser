@@ -1,3 +1,4 @@
+import { BITCOIN_CORE_SCRIPT_MAPPING } from './bitcoin-core-script.mapping';
 import { CAT21_MAPPING } from './cat21.mapping';
 import { MappingRow } from './mapping-row';
 import { ORD_ENVELOPE_MAPPING } from './ord-envelope.mapping';
@@ -38,4 +39,5 @@ export const MAPPING_AREAS: readonly MappingArea[] = [
   { name: 'runes', doc: 'docs/runes-mapping.md', rows: RUNES_MAPPING },
   { name: 'ord-envelope', doc: 'docs/ord-envelope-mapping.md', rows: ORD_ENVELOPE_MAPPING },
   { name: 'cat21', doc: 'docs/cat21-mapping.md', rows: CAT21_MAPPING },
+  { name: 'bitcoin-core-script', doc: 'docs/bitcoin-core-script-mapping.md', rows: BITCOIN_CORE_SCRIPT_MAPPING },
 ];

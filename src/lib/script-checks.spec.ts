@@ -38,7 +38,7 @@ const P2SH = 'a914' + bytes(20) + '87'; // OP_HASH160 OP_PUSHBYTES_20 ... OP_EQU
 const P2PKH = '76a914' + bytes(20) + '88ac'; // OP_DUP OP_HASH160 OP_PUSHBYTES_20 ... OP_EQUALVERIFY OP_CHECKSIG
 const ANCHOR = '51024e73'; // OP_1 OP_PUSHBYTES_2 4e73
 
-describe('solveScript (Core: Solver, src/script/solver.cpp)', () => {
+describe('SCR-01 solveScript (Core: Solver, src/script/solver.cpp)', () => {
 
   it.each([
     ['pubkey, the first Bitcoin payment', 'f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16', 0, 'pubkey'],
@@ -139,7 +139,7 @@ describe('solveScript (Core: Solver, src/script/solver.cpp)', () => {
   });
 });
 
-describe('isPushOnly (Core: CScript::IsPushOnly, src/script/script.cpp)', () => {
+describe('SCR-02 isPushOnly (Core: CScript::IsPushOnly, src/script/script.cpp)', () => {
 
   it('is true for the scriptSig of a P2PKH spend', () => {
     expect(isPushOnly(input('0721d0b3d7ff4b040c8e5f2ae9219a8cebc8ad101aaa7d3adbe1d3e5c6b0f163', 0).scriptSig)).toBe(true);
@@ -173,7 +173,7 @@ describe('isPushOnly (Core: CScript::IsPushOnly, src/script/script.cpp)', () => 
   });
 });
 
-describe('getRedeemScript (Core: EvalScript, src/script/interpreter.cpp)', () => {
+describe('SCR-03 getRedeemScript (Core: EvalScript, src/script/interpreter.cpp)', () => {
 
   it('returns the P2WPKH program of a P2SH-P2WPKH spend', () => {
     const { scriptSig } = input('08c9d06afba86dbd72b40b733d37f2796e4d7aaa9fe837606333c010ab609ef3', 0);
@@ -213,7 +213,7 @@ describe('getRedeemScript (Core: EvalScript, src/script/interpreter.cpp)', () =>
   });
 });
 
-describe('hasOpSuccess (Core: ExecuteWitnessScript, src/script/interpreter.cpp)', () => {
+describe('SCR-04 hasOpSuccess (Core: ExecuteWitnessScript, src/script/interpreter.cpp)', () => {
 
   /** The second to last witness element of a script path spend without annex. */
   const tapscript = (txid: string) => input(txid, 0).witness.at(-2)!;
@@ -253,7 +253,7 @@ describe('hasOpSuccess (Core: ExecuteWitnessScript, src/script/interpreter.cpp)'
   });
 });
 
-describe('isWitnessStandard (Core: IsWitnessStandard, src/policy/policy.cpp)', () => {
+describe('SCR-05 isWitnessStandard (Core: IsWitnessStandard, src/policy/policy.cpp)', () => {
 
   it.each([
     ['P2PKH without a witness', '0721d0b3d7ff4b040c8e5f2ae9219a8cebc8ad101aaa7d3adbe1d3e5c6b0f163', 0, true],
@@ -299,6 +299,11 @@ describe('isWitnessStandard (Core: IsWitnessStandard, src/policy/policy.cpp)', (
       expect(isWitnessStandard(scriptPubKey, scriptSig, ['11'])).toBe(false);
       expect(isWitnessStandard(scriptPubKey, scriptSig, [])).toBe(true);
     });
+  });
+
+  it('SCR-06 SYNTHETIC INPUT: a P2SH scriptSig that is not push only is not executed', () => {
+    // OP_NOP leaves the redeem script on the stack, so Core's IsWitnessStandard goes on and VerifyScript rejects the spend
+    expect(isWitnessStandard(P2SH, '16' + P2WPKH + '61', ['11'])).toBe(false);
   });
 
   describe('SYNTHETIC INPUT: P2TR', () => {
