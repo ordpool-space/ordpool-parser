@@ -190,7 +190,7 @@ export function bigEndianBytesToNumber(byteArray: Uint8Array): number {
  * Checks if a specified string is contained within an array of strings.
  *
  * Each Bitcoin witness item is an atomic byte array — the data we search for
- * (inscription marks, atomical marks, rune commitments) is always within a
+ * (inscription marks, atomical marks) is always within a
  * single witness element (the tapscript). No cross-element boundary checks needed.
  *
  * @param stringToFind - The string to search for within the array.

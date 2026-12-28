@@ -1,7 +1,7 @@
 import { getBlock840000Txns } from '../../testdata/block_840000_txns';
 import { readTransaction } from '../../testdata/test.helper';
 import { DigitalArtifactAnalyserService } from '../digital-artifact-analyser.service';
-import { bytesToHex, isStringInArrayOfStrings } from '../lib/conversions';
+import { bytesToHex } from '../lib/conversions';
 import { RuneParserService } from '../rune/rune-parser.service';
 import {
   commitmentHasAtLeast6Confirmations,
@@ -68,17 +68,20 @@ describe('runes mapping contracts', () => {
     expect(RuneParserService.validateRune(txn, [], Network.MAINNET, etching)).toBe(null);
   });
 
-  it('IDX-05: the commitment matches as a substring of a witness element, at any nibble offset', () => {
-    // Z•Z•Z•Z•Z•FEHU•Z•Z•Z•Z•Z: the commitment sits inside the tapscript
-    // (witness element 1), not as a whole element.
+  it('IDX-05: the commitment is one whole push of the tapscript, as in ord', () => {
+    // Z•Z•Z•Z•Z•FEHU•Z•Z•Z•Z•Z: OP_PUSHBYTES_9 <commitment> sits inside the
+    // tapscript (witness element 1).
     const txn = readTransaction('2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e');
     const commitmentHex = bytesToHex(Rune.fromString('ZZZZZFEHUZZZZZ').commitment);
     const witness = txn.vin[0].witness ?? [];
-    expect(witness.map(w => w === commitmentHex)).toEqual([false, false, false]);
-    expect(witness.map(w => w.includes(commitmentHex))).toEqual([false, true, false]);
+    expect(witness.map(w => w.includes('09' + commitmentHex))).toEqual([false, true, false]);
     expect(findCommitment(txn, 'Z•Z•Z•Z•Z•FEHU•Z•Z•Z•Z•Z')).toBe(txn.vin[0]);
-    // Pure helper: '0ab0' holds 'ab' at nibble offset 1, which is no byte boundary.
-    expect(isStringInArrayOfStrings('ab', ['0ab0'])).toBe(true);
+
+    // AQHT commits to 6f72, which the tapscript holds only as the start of the
+    // push "ord" (6f7264).
+    expect(bytesToHex(Rune.fromString('AQHT').commitment)).toBe('6f72');
+    expect(witness.map(w => w.includes('6f72'))).toEqual([false, true, false]);
+    expect(findCommitment(txn, 'AQHT')).toBe(null);
   });
 
   it('IDX-06: the commitment input may spend a v1_p2tr or an unknown output', () => {

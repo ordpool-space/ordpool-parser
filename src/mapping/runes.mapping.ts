@@ -7,7 +7,7 @@ export const RUNES_MAPPING: readonly MappingRow[] = [
   { id: 'UG-01', value: 'mainnet only', status: 'deliberate', ref: 'D-04', test: 'src/mapping/runes.contract.spec.ts' },
   { id: 'NET-02', value: 'testnet4', status: 'n/a', ref: 'D-04', test: 'src/mapping/runes.contract.spec.ts' },
   { id: 'IDX-04', value: 'name already etched: not checked', status: 'deliberate', ref: 'D-05', test: 'src/mapping/runes.contract.spec.ts' },
-  { id: 'IDX-05', value: 'substring of any witness element', status: 'deliberate', ref: 'D-05', test: 'src/mapping/runes.contract.spec.ts' },
+  { id: 'IDX-05', value: 'one whole push of the tapscript', status: 'match', ref: 'D-05', test: 'src/mapping/runes.contract.spec.ts' },
   { id: 'IDX-06', value: 'v1_p2tr or unknown', status: 'deliberate', ref: 'D-05', test: 'src/mapping/runes.contract.spec.ts' },
   { id: 'IDX-08', value: 'unknown commitment height = valid', status: 'deliberate', ref: 'D-05', test: 'src/mapping/runes.contract.spec.ts' },
   { id: 'IDX-09', value: 'unnamed etching = valid, no checks', status: 'match', ref: 'D-05', test: 'src/mapping/runes.contract.spec.ts' },
