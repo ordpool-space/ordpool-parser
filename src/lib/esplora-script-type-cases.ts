@@ -26,7 +26,8 @@ const keys = (count: number) => compressedKey().repeat(count);
  * the answers of the programs themselves:
  *
  * - Core: `decodescript` of Bitcoin Core 30.5, whose solver.cpp is the one of v30.2
- * - electrs: `TxOutValue::new` and `is_bare_multisig`, ordpool-electrs 9267405, src/rest.rs
+ * - electrs: `TxOutValue::new` and `is_bare_multisig` in src/rest.rs, `is_provably_unspendable_`
+ *   in src/util/script.rs, ordpool-electrs 9267405
  * - rbitcoin: `classify_script`, 12ce9baf, crates/rbitcoin-esplora/src/script_fields.rs
  *
  * electrs differs from rbitcoin in two places. It takes everything of the form
