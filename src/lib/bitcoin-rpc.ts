@@ -1,178 +1,188 @@
-import { BitcoinRpcVerboseBlock, BitcoinRpcVerboseTransaction } from "../types/bitcoin-rpc";
+import { BitcoinRpcOutput, BitcoinRpcVerboseBlock, BitcoinRpcVerboseTransaction } from "../types/bitcoin-rpc";
+import { IEsploraApi } from "../types/mempool";
 import { TransactionSimplePlus } from "../types/transaction-simple";
+import { getEsploraScriptType, getInnerScripts } from "./esplora-script";
+import { scriptToAsm } from "./script";
 
-/**
- * Translates Bitcoin Core scriptPubKey types (TxoutType) to Esplora-style output types.
- *
- * This function provides a mapping between the script types defined in Bitcoin Core
- * and the ones used by Esplora. If a type is not recognized, it defaults to 'unknown'.
+const COINBASE_TXID = '0'.repeat(64);
+const COINBASE_VOUT = 0xffffffff;
 
- * Known scriptPubKey types:
- * - `pubkey` (P2PK): Pay-to-Public-Key (rarely used today)
- * - `pubkeyhash` (P2PKH): Pay-to-Public-Key-Hash, the most common legacy type
- * - `scripthash` (P2SH): Pay-to-Script-Hash
- * - `witness_v0_keyhash` (v0_P2WPKH): SegWit Pay-to-Witness-Public-Key-Hash
- * - `witness_v0_scripthash` (v0_P2WSH): SegWit Pay-to-Witness-Script-Hash
- * - `witness_v1_taproot` (v1_P2TR): Taproot (SegWit v1)
- * - `nulldata` (OP_RETURN): Unspendable outputs used for metadata
- * - `multisig`: Multi-signature script
- * - `anchor`: Anchor outputs, see https://bitcoinops.org/en/topics/anchor-outputs/
- * - `nonstandard`: Scripts that do not conform to any standard
- *
- * NOT included in `translateScriptPubKeyType`, and therefore ignored
- * - `witness_unknown`: Witness outputs of undefined versions
- *
- * Sources:
- * Bitcoin Core
- * https://github.com/bitcoin/bitcoin/blob/228aba2c4d9ac0b2ca3edd3c2cdf0a92e55f669b/src/script/solver.h#L29
- * https://github.com/bitcoin/bitcoin/blob/228aba2c4d9ac0b2ca3edd3c2cdf0a92e55f669b/src/script/solver.cpp#L18
- *
- *   std::string GetTxnOutputType(TxoutType t)
- *   {
- *       switch (t) {
- *       case TxoutType::NONSTANDARD: return "nonstandard";
- *       case TxoutType::PUBKEY: return "pubkey";
- *       case TxoutType::PUBKEYHASH: return "pubkeyhash";
- *       case TxoutType::SCRIPTHASH: return "scripthash";
- *       case TxoutType::MULTISIG: return "multisig";
- *       case TxoutType::NULL_DATA: return "nulldata";
- *       case TxoutType::ANCHOR: return "anchor";
- *       case TxoutType::WITNESS_V0_KEYHASH: return "witness_v0_keyhash";
- *       case TxoutType::WITNESS_V0_SCRIPTHASH: return "witness_v0_scripthash";
- *       case TxoutType::WITNESS_V1_TAPROOT: return "witness_v1_taproot";
- *       case TxoutType::WITNESS_UNKNOWN: return "witness_unknown";
- *       } // no default case, so the compiler can warn about missing cases
- *       assert(false);
- *   }
- *
- * Mempool Electrs: https://github.com/mempool/electrs/blob/249848dc525bcf6234928ba3c570d895b903c813/src/rest.rs#L343
- * with some fancy own types!
- * and there is a converter in backend/src/api/bitcoin/bitcoin-api.ts -> translateScriptPubKeyType
- *
- * @param outputType - The Bitcoin Core `scriptPubKey` type (TxoutType).
- * @returns The corresponding Esplora-style output type.
- */
-export function translateScriptPubKeyType(outputType: string): string {
-  const typeMapping: { [key: string]: string } = {
-    'pubkey': 'p2pk',                     // Pay-to-Public-Key
-    'pubkeyhash': 'p2pkh',                // Pay-to-Public-Key-Hash
-    'scripthash': 'p2sh',                 // Pay-to-Script-Hash
-    'witness_v0_keyhash': 'v0_p2wpkh',    // SegWit Pay-to-Witness-Public-Key-Hash
-    'witness_v0_scripthash': 'v0_p2wsh',  // SegWit Pay-to-Witness-Script-Hash
-    'witness_v1_taproot': 'v1_p2tr',      // Taproot (SegWit v1)
-    'nonstandard': 'nonstandard',         // Non-standard scripts
-    'multisig': 'multisig',               // Multi-signature script
-    'anchor': 'anchor',                   // Anchor output
-    'nulldata': 'op_return',              // Unspendable metadata (OP_RETURN)
+type CoreVin = BitcoinRpcVerboseTransaction['vin'][number];
 
-    // NOT included in translateScriptPubKeyType - will result to `unknown`
-    // 'witness_unknown': 'witness_unknown' // Unknown Witness versions
-  };
-
-  // 'unknown' for unrecognized types
-  return typeMapping[outputType] || 'unknown';
+/** BTC as a JSON number to satoshis. Rounded, because 0.07 * 100000000 is 7000000.000000001. */
+function toSats(btc: number): number {
+  return Math.round(btc * 100_000_000);
 }
 
+function isCoinbaseTransaction(tx: BitcoinRpcVerboseTransaction): boolean {
+  return tx.vin[0]?.coinbase !== undefined;
+}
+
+/**
+ * The fee in satoshis, or undefined if the answer of Core does not tell it.
+ *
+ * Core leaves the fee out where it has no undo data, and always for a coinbase,
+ * which pays none. The outputs that the inputs spend give the same number. If
+ * one of them is missing, the fee is unknown, which is not the same as 0.
+ */
+function getFee(tx: BitcoinRpcVerboseTransaction): number | undefined {
+  if (isCoinbaseTransaction(tx)) {
+    return 0;
+  }
+  if (tx.fee !== undefined) {
+    return toSats(tx.fee);
+  }
+  let fee = 0;
+  for (const vin of tx.vin) {
+    if (!vin.prevout) {
+      return undefined;
+    }
+    fee += toSats(vin.prevout.value);
+  }
+  for (const vout of tx.vout) {
+    fee -= toSats(vout.value);
+  }
+  return fee;
+}
+
+/**
+ * Converts one output of Bitcoin Core into the format of Esplora.
+ *
+ * Takes an entry of `vout`, the `prevout` of an input or the answer of `gettxout`.
+ * `scriptpubkey_address` is left out where the script has no address, as in Esplora.
+ */
+export function convertCoreOutput(output: BitcoinRpcOutput): IEsploraApi.Vout {
+  const { hex, address } = output.scriptPubKey;
+  return {
+    scriptpubkey: hex,
+    scriptpubkey_asm: scriptToAsm(hex),
+    scriptpubkey_type: getEsploraScriptType(hex),
+    ...(address !== undefined && { scriptpubkey_address: address }),
+    value: toSats(output.value),
+  };
+}
+
+/**
+ * Adds the scripts that an input reveals as asm text: `inner_redeemscript_asm`
+ * and `inner_witnessscript_asm`. Both depend on the spent output, so an input
+ * whose `prevout` is filled in after the conversion goes through here again.
+ *
+ * Returns a new input. A field without a script, or with an empty one, is left
+ * out, as in Esplora. Without a `prevout` both are.
+ */
+export function addInnerScripts(vin: IEsploraApi.Vin): IEsploraApi.Vin {
+  const { inner_redeemscript_asm: _redeem, inner_witnessscript_asm: _witness, ...input } = vin;
+  if (!input.prevout) {
+    return input;
+  }
+  const { redeemScript, witnessScript } = getInnerScripts(input.prevout.scriptpubkey, input.scriptsig, input.witness ?? []);
+  return {
+    ...input,
+    ...(redeemScript && { inner_redeemscript_asm: scriptToAsm(redeemScript) }),
+    ...(witnessScript && { inner_witnessscript_asm: scriptToAsm(witnessScript) }),
+  };
+}
+
+function convertInput(vin: CoreVin): IEsploraApi.Vin {
+  const isCoinbase = vin.coinbase !== undefined;
+  const scriptsig = vin.coinbase ?? vin.scriptSig?.hex ?? '';
+
+  return addInnerScripts({
+    txid: isCoinbase ? COINBASE_TXID : vin.txid!, // why: Core leaves the txid out for a coinbase only
+    vout: isCoinbase ? COINBASE_VOUT : vin.vout!, // why: same as txid
+    is_coinbase: isCoinbase,
+    scriptsig,
+    scriptsig_asm: scriptToAsm(scriptsig),
+    sequence: vin.sequence,
+    ...(vin.txinwitness && { witness: vin.txinwitness }),
+    prevout: vin.prevout ? convertCoreOutput(vin.prevout) : null,
+  });
+}
+
+/** An Esplora transaction whose fee can be unknown. */
+export type ConvertedTransaction = Omit<IEsploraApi.Transaction, 'fee'> & {
+  /** In satoshis. undefined if Core reports neither the fee nor all spent outputs. Never 0 for unknown. */
+  fee: number | undefined;
+};
+
+/**
+ * Converts one transaction of Bitcoin Core into the format of Esplora.
+ *
+ * Takes a transaction of `getblock` (verbosity 2 or 3) or `getrawtransaction`
+ * (verbosity 1 or 2). It converts what it is given and fetches nothing:
+ *
+ * - `prevout` is null for a coinbase and where Core did not send the spent
+ *   output. Only verbosity 3 of `getblock` and verbosity 2 of
+ *   `getrawtransaction` send them. Without it an input has no inner scripts,
+ *   see addInnerScripts.
+ * - `fee` is undefined where it cannot be known.
+ * - `sigops` is not part of the result.
+ *
+ * @param tx - The transaction as Core reports it.
+ * @param status - The block of the transaction, or `{ confirmed: false }`.
+ */
+export function convertCoreTransaction(tx: BitcoinRpcVerboseTransaction, status: IEsploraApi.Status): ConvertedTransaction {
+  return {
+    txid: tx.txid,
+    version: tx.version,
+    locktime: tx.locktime,
+    size: tx.size,
+    weight: tx.weight,
+    fee: getFee(tx),
+    vin: tx.vin.map(convertInput),
+    vout: tx.vout.map(convertCoreOutput),
+    status,
+  };
+}
 
 /**
  * Converts a BitcoinRpcVerboseBlock into an array of TransactionSimplePlus objects.
  *
- * This function adheres to Bitcoin Core and Esplora conventions:
- * For coinbase transactions, the `txid` is hardcoded to zeros.
- *
- * see also mempool/backend/src/api/bitcoin/bitcoin-api.ts
- * for a similar implementation with subtle differences...
+ * The result holds the fields that the parsers and the statistics read, in the
+ * same form as convertCoreTransaction returns them. The asm texts and inner
+ * scripts are left out: for a block full of inscriptions they are larger than
+ * the block itself.
  *
  * @param block - The block data in verbose format, retrieved from Bitcoin Core RPC.
  * @returns Array of transactions in TransactionSimplePlus format.
+ * @throws If the fee of a transaction is unknown. The statistics would count it as 0.
  */
 export function convertVerboseBlockToSimplePlus(block: BitcoinRpcVerboseBlock): TransactionSimplePlus[] {
   return block.tx.map((tx) => {
 
-    const isCoinbase = !!tx.vin[0]?.coinbase;
+    const fee = getFee(tx);
+    if (fee === undefined) {
+      throw new Error(`Bitcoin Core reports no fee for transaction ${tx.txid} of block ${block.hash}`);
+    }
 
     return {
       txid: tx.txid,
       locktime: tx.locktime,
       weight: tx.weight,
-      fee: Math.round((tx.fee ?? 0) * 100000000), // should be always set for verbosity 2
+      fee,
       size: tx.size,
       vin: tx.vin.map(vin => ({
 
-        /**
-         * txid:
-         * - Hardcoded to zeros for coinbase transactions (Bitcoin Core/Esplora convention).
-         * - For other transactions, uses the actual txid from the input.
-         */
-        txid: isCoinbase
-          ? '0000000000000000000000000000000000000000000000000000000000000000'
-          : vin.txid!,
+        /** Zeros for a coinbase, which spends no output (Esplora convention) */
+        txid: vin.coinbase !== undefined ? COINBASE_TXID : vin.txid!, // why: Core leaves the txid out for a coinbase only
 
-        /**
-         * Witness data:
-         *
-         * Mempool converter uses empty array if no witness data is present.
-         * We will use `undefined` to stay closer to the Esplora implementation
-         */
-        // witness: vin.txinwitness || [],
+        /** undefined if there is no witness, as in Esplora */
         witness: vin.txinwitness,
 
         /**
-         * Hex-encoded scriptSig, absent for a coinbase input.
+         * Hex-encoded scriptSig. Core has the one of a coinbase under another name.
          * Counterparty reads its P2SH-encoded messages from it.
          */
-        scriptsig: vin.scriptSig?.hex,
-
-        // NOT REQUIRED
-        // /**
-        //  * vout:
-        //  * - Set to `undefined` for coinbase transactions.
-        //  * - Actual vout index for regular transactions.
-        //  */
-        // vout: isCoinbase ? undefined : vin.vout!,
-
-        // NOT REQUIRED
-        // /**
-        //  * Coinbase field:
-        //  * - Included for coinbase transactions to preserve original data.
-        //  */
-        // coinbase: vin.coinbase || undefined,
-
-        // NOT REQUIRED
-        // /**
-        //  * The script sequence number,
-        //  * maximum value 4294967295 (0xFFFFFFFF) for coinbase
-        //  */
-        // sequence: vin.sequence,
+        scriptsig: vin.coinbase ?? vin.scriptSig?.hex,
       })),
       vout: tx.vout.map(vout => ({
-        /**
-         * Value of the output in satoshis.
-         */
-        value: Math.round(vout.value * 100000000),
-
-        /**
-         * Hex-encoded scriptPubKey.
-         */
+        value: toSats(vout.value),
         scriptpubkey: vout.scriptPubKey.hex,
-
-        /**
-         * Type of the scriptPubKey (e.g., p2pkh, v0_p2wpkh, etc.). esplora style
-         */
-        scriptpubkey_type: translateScriptPubKeyType(vout.scriptPubKey.type),
-
-        // Mempool implementation, with addresses array -- not provided by the RPC?!
-        // /**
-        //  * Address associated with the scriptPubKey.
-        //  * - Uses `address` if available.
-        //  * - Falls back to `addresses[0]` if multiple addresses exist.
-        //  * - Undefined if no address is available.
-        //  */
-        // scriptpubkey_address: vout.scriptPubKey.address ||
-        //   (vout.scriptPubKey.addresses ? vout.scriptPubKey.addresses[0] : undefined),
+        scriptpubkey_type: getEsploraScriptType(vout.scriptPubKey.hex),
         scriptpubkey_address: vout.scriptPubKey.address
       })),
       status: {
+        confirmed: true,
         block_hash: block.hash,
         block_height: block.height,
         block_time: block.time,
@@ -180,4 +190,3 @@ export function convertVerboseBlockToSimplePlus(block: BitcoinRpcVerboseBlock): 
     };
   });
 }
-

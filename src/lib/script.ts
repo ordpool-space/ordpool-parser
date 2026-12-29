@@ -121,6 +121,74 @@ const PUSHDATA_LENGTH_BYTES: Readonly<Record<string, number>> = {
 const byteToHex = (byte: number): string => byte.toString(16).padStart(2, '0');
 
 /**
+ * rust-bitcoin's name of each opcode. Where `OPS_BY_NAME` has several names for
+ * a byte, the last one is rust-bitcoin's.
+ */
+const RUST_OPCODE_NAMES: readonly string[] = (() => {
+  const names: string[] = [];
+  for (const [name, byte] of Object.entries(OPS_BY_NAME)) {
+    names[byte] = name;
+  }
+  for (let n = 1; n <= 75; n++) {
+    names[n] = `OP_PUSHBYTES_${n}`;
+  }
+  for (let n = 1; n <= 16; n++) {
+    names[0x50 + n] = `OP_PUSHNUM_${n}`;
+  }
+  for (let byte = 187; byte <= 254; byte++) {
+    names[byte] = `OP_RETURN_${byte}`;
+  }
+  return names;
+})();
+
+/**
+ * Writes a script as text, as Esplora does in its `_asm` fields:
+ * rust-bitcoin's `Script::to_asm_string` (`bytes_to_asm_fmt` in 0.32.8,
+ * `src/blockdata/script/mod.rs`). The opposite direction is `asmToHex`.
+ *
+ * A push that claims more bytes than the script holds ends the text with
+ * `<push past end>`. If the script ends within the length of an OP_PUSHDATA,
+ * the text ends with `<unexpected end>`, without the opcode and, as
+ * rust-bitcoin writes it, without a space before it.
+ *
+ * @param script - The hex encoded script.
+ */
+export function scriptToAsm(script: string): string {
+  const hex = script.toLowerCase();
+  const byteAt = (index: number) => parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  const length = Math.floor(hex.length / 2);
+  const tokens: string[] = [];
+  let position = 0;
+
+  while (position < length) {
+    const opcode = byteAt(position++);
+    const name = RUST_OPCODE_NAMES[opcode];
+
+    let size = opcode <= 75 ? opcode : 0;
+    const lengthBytes = PUSHDATA_LENGTH_BYTES[name] ?? 0;
+    if (position + lengthBytes > length) {
+      return tokens.join(' ') + '<unexpected end>';
+    }
+    for (let i = lengthBytes - 1; i >= 0; i--) {
+      size = size * 256 + byteAt(position + i); // little endian
+    }
+    position += lengthBytes;
+
+    tokens.push(name);
+    if (size === 0) {
+      continue;
+    }
+    if (position + size > length) {
+      tokens.push('<push past end>');
+      break;
+    }
+    tokens.push(hex.slice(position * 2, (position + size) * 2));
+    position += size;
+  }
+  return tokens.join(' ');
+}
+
+/**
  * Reverse direction of `parseScript`: takes a Bitcoin Script ASM string as
  * rust-bitcoin's `Script::to_asm_string` writes it and returns the script
  * bytes as a hex string. ord prints it inside `<dd class=monospace>` on its

@@ -50,6 +50,7 @@ export interface TransactionSimplePlus extends TransactionSimple {
   }[];
 
   status: {
+    confirmed?: boolean;
     block_hash?: string; // `undefined` if unconfirmed txn
     block_height?: number; // `undefined` if unconfirmed txn
     block_time?: number; // `undefined` if unconfirmed txn

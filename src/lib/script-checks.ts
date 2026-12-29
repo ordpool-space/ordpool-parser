@@ -67,7 +67,7 @@ function byteLength(hex: string): number {
  * Walks through a script one instruction at a time.
  * Follows `GetScriptOp`, src/script/script.cpp
  */
-class ScriptWalker {
+export class ScriptWalker {
   readonly length: number;
   opcode = -1;
   /** Start and size of the push data, in bytes. The size is 0 when the instruction pushes no data. */

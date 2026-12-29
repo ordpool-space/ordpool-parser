@@ -1,5 +1,5 @@
 /**
- * Represents a verbose block returned by Bitcoin Core's `getblock` RPC with verbosity 2.
+ * Represents a verbose block returned by Bitcoin Core's `getblock` RPC with verbosity 2 or 3.
  * see https://bitcoincore.org/en/doc/22.0.0/rpc/blockchain/getblock/
  */
 export interface BitcoinRpcVerboseBlock {
@@ -44,6 +44,30 @@ export interface BitcoinRpcVerboseBlock {
   previousblockhash?: string;
   /** The hash of the next block (optional if no next block exists) */
   nextblockhash?: string;
+}
+
+/**
+ * An output as Bitcoin Core reports it: in `vout`, in the `prevout` of an input and from `gettxout`.
+ */
+export interface BitcoinRpcOutput {
+  /** The value of the output in BTC */
+  value: number;
+  /** The locking script for the output */
+  scriptPubKey: {
+    /** The script assembly, in Core's notation and not in the one of Esplora */
+    asm: string;
+    /** The script in hexadecimal format */
+    hex: string;
+    /** Core's name for the type of the script (e.g., `pubkeyhash`, `scripthash`, `nulldata`) */
+    type: string;
+    /** The Bitcoin address associated with the scriptPubKey (if applicable) */
+    address?: string;
+    /**
+     * A descriptor that may include additional metadata for this output.
+     * - For example, it may include a checksum or type information.
+     */
+    desc?: string;
+  };
 }
 
 /**
@@ -100,34 +124,27 @@ export interface BitcoinRpcVerboseTransaction {
      * - Present only if `txid` and `vout` are absent.
      */
     coinbase?: string;
+    /**
+     * The output that the input spends.
+     * - Present only with verbosity 3 of `getblock` or verbosity 2 of `getrawtransaction`,
+     *   and only if block undo data is available.
+     */
+    prevout?: BitcoinRpcOutput & {
+      /** True if a coinbase created the output */
+      generated: boolean;
+      /** The height of the block that created the output */
+      height: number;
+    };
   }[];
 
   /**
    * The transaction outputs.
    * - Includes the outputs created by this transaction.
    */
-  vout: {
-    /** The value of the output in BTC */
-    value: number;
+  vout: (BitcoinRpcOutput & {
     /** The index of the output in the transaction */
     n: number;
-    /** The locking script for the output */
-    scriptPubKey: {
-      /** The script assembly */
-      asm: string;
-      /** The script in hexadecimal format */
-      hex: string;
-      /** The type of the scriptPubKey (e.g., `pubkeyhash`, `scripthash`, `nulldata`) */
-      type: string;
-      /** The Bitcoin address associated with the scriptPubKey (if applicable) */
-      address?: string;
-      /**
-       * A descriptor that may include additional metadata for this output.
-       * - For example, it may include a checksum or type information.
-       */
-      desc?: string;
-    };
-  }[];
+  })[];
 
   /**
    * The fee paid for this transaction in BTC.
